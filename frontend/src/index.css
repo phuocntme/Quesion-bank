@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+body {
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}

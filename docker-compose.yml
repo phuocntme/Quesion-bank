@@ -1,0 +1,104 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-qbank}
+      POSTGRES_USER: ${POSTGRES_USER:-qbank}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qbank_dev_pass}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qbank} -d ${POSTGRES_DB:-qbank}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://qbank:qbank_dev_pass@postgres:5432/qbank}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      TASK_EXECUTION_MODE: ${TASK_EXECUTION_MODE:-arq}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      MEDIA_ROOT: ${MEDIA_ROOT:-/data/media}
+      MEDIA_SERVE_MODE: ${MEDIA_SERVE_MODE:-x_accel}
+      TEX_TEMP_DIR: ${TEX_TEMP_DIR:-/tmp/qbank-work}
+      APP_ACCESS_KEY: ${APP_ACCESS_KEY:-}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-dev-secret-change-in-production}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - media_data:/data/media
+      - ./example-data:/app/example-data:ro
+    tmpfs:
+      - /tmp/qbank-work:size=512m,noexec,nosuid,nodev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://qbank:qbank_dev_pass@postgres:5432/qbank}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      TASK_EXECUTION_MODE: ${TASK_EXECUTION_MODE:-arq}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      MEDIA_ROOT: ${MEDIA_ROOT:-/data/media}
+      TEX_TEMP_DIR: ${TEX_TEMP_DIR:-/tmp/qbank-work}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-dev-secret-change-in-production}
+      XELATEX_BIN: ${XELATEX_BIN:-xelatex}
+      DVISVGM_BIN: ${DVISVGM_BIN:-dvisvgm}
+      PANDOC_BIN: ${PANDOC_BIN:-pandoc}
+    volumes:
+      - media_data:/data/media
+    tmpfs:
+      - /tmp/qbank-work:size=512m,noexec,nosuid,nodev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND_ADDR:-127.0.0.1}:${APP_PORT:-8080}:80"
+    volumes:
+      - media_data:/data/media:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  redis_data:
+  media_data:

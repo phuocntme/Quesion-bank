@@ -1,0 +1,1 @@
+"""Vector figure tests."""

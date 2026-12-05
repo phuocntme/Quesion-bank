@@ -1,0 +1,53 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AccessGateModal } from "./components/AccessGateModal";
+import { AppLayout } from "./components/layout/AppLayout";
+import { BrandingPage } from "./pages/BrandingPage";
+import { CollectionDetailPage } from "./pages/CollectionDetailPage";
+import { CollectionsPage } from "./pages/CollectionsPage";
+import { ExamDetailPage } from "./pages/ExamDetailPage";
+import { ExamsPage } from "./pages/ExamsPage";
+import { ExportsPage } from "./pages/ExportsPage";
+import { ImportStagingPage } from "./pages/ImportStagingPage";
+import { ImportUploadPage } from "./pages/ImportUploadPage";
+import { QuestionEditorPage } from "./pages/QuestionEditorPage";
+import { QuestionsPage } from "./pages/QuestionsPage";
+import { TaxonomyPage } from "./pages/TaxonomyPage";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 15_000,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AccessGateModal />
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<Navigate to="/questions" replace />} />
+            <Route path="/questions" element={<QuestionsPage />} />
+            <Route path="/questions/new" element={<QuestionEditorPage />} />
+            <Route path="/questions/:id/edit" element={<QuestionEditorPage />} />
+            <Route path="/imports" element={<ImportUploadPage />} />
+            <Route path="/imports/:jobId" element={<ImportStagingPage />} />
+            <Route path="/taxonomy" element={<TaxonomyPage />} />
+            <Route path="/exams" element={<ExamsPage />} />
+            <Route path="/exams/:id" element={<ExamDetailPage />} />
+            <Route path="/collections" element={<CollectionsPage />} />
+            <Route path="/collections/:id" element={<CollectionDetailPage />} />
+            <Route path="/branding" element={<BrandingPage />} />
+            <Route path="/exports" element={<ExportsPage />} />
+            <Route path="*" element={<Navigate to="/questions" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </QueryClientProvider>
+  );
+}
+export default App;
