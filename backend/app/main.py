@@ -8,26 +8,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api.routers import (
-    access,
-    assets,
-    blueprints,
-    branding,
-    collections,
-    exams,
-    exports,
-    health,
-    imports,
-    jobs,
-    media,
-    questions,
-    tags,
-    taxonomy,
-)
 from app.core.config import Settings, get_settings
+from app.core.exceptions import register_exception_handlers
 from app.core.security import AccessKeyMiddleware
 from app.core.storage import LocalVolumeStorage, StorageBackend
 from app.db.session import get_engine, get_sessionmaker
+from app.routes import register_routes
 
 
 def create_app(
@@ -56,20 +42,8 @@ def create_app(
     fastapi_app.state.sessionmaker = sm
     fastapi_app.state.storage = store
 
-    fastapi_app.include_router(health.router)
-    fastapi_app.include_router(access.router)
-    fastapi_app.include_router(media.router)
-    fastapi_app.include_router(assets.router)
-    fastapi_app.include_router(branding.router)
-    fastapi_app.include_router(taxonomy.router)
-    fastapi_app.include_router(tags.router)
-    fastapi_app.include_router(blueprints.router)
-    fastapi_app.include_router(questions.router)
-    fastapi_app.include_router(imports.router)
-    fastapi_app.include_router(exams.router)
-    fastapi_app.include_router(collections.router)
-    fastapi_app.include_router(exports.router)
-    fastapi_app.include_router(jobs.router)
+    register_exception_handlers(fastapi_app)
+    register_routes(fastapi_app)
 
     # Wrap with pure ASGI AccessKeyMiddleware (avoids buffering SSE responses)
     fastapi_app.add_middleware(

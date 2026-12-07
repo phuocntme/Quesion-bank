@@ -13,3 +13,5 @@ data/
 *.log
 *.tsbuildinfo
 example-data/
+.docs/
+

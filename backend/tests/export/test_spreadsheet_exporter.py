@@ -8,8 +8,8 @@ import io
 import openpyxl
 import pytest
 
-from app.services.export.models import ExportExam, ExportQuestion, ExportSection
-from app.services.export.spreadsheet_exporter import export_exams_csv, export_exams_xlsx
+from app.services.exports.models import ExportExam, ExportQuestion, ExportSection
+from app.services.exports.spreadsheet_exporter import export_exams_csv, export_exams_xlsx
 
 
 def _sample_exams() -> list[ExportExam]:

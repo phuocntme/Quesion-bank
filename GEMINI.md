@@ -1,7 +1,7 @@
 # Question Bank — Project Guidelines
 
 Hệ thống ngân hàng đề phục vụ giảng dạy, tối ưu trước cho **Toán THPT (lớp 10–12) chuẩn Công văn 7991/BGDĐT-GDTrH** (code local/SSH, triển khai thật bằng Docker Compose trên **Ubuntu Server**).  
-Tài liệu đặc tả đầy đủ (v1.2): [docs/SPEC.md](docs/SPEC.md).
+Tài liệu đặc tả đầy đủ (v1.2): [docs/SPEC.md](docs/SPEC.md) · Bản đồ mã nguồn: [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) · Kế hoạch tái cấu trúc: [docs/phase_refactor.md](docs/phase_refactor.md).
 
 ## Tech Stack
 - **Backend:** Python `>=3.12,<3.14` (ưu tiên `uv`), FastAPI, SQLAlchemy 2 (async) + Alembic, Pydantic v2, PostgreSQL 16 (`pg_trgm`, optional `pgvector`), Redis + ARQ worker (`TASK_EXECUTION_MODE=arq | inline`), SymPy, `ruff`, `pytest`.
@@ -12,7 +12,43 @@ Tài liệu đặc tả đầy đủ (v1.2): [docs/SPEC.md](docs/SPEC.md).
 
 ## Commands
 
-### Docker Compose (Ubuntu Server / môi trường có Docker)
+### Ubuntu Host Cách C (Môi trường Dev hiện tại)
+Môi trường dev hiện tại chạy Backend & Frontend trực tiếp trên Ubuntu host, dùng 2 container phụ trợ `qbank-dev-pg` (`127.0.0.1:5432`) và `qbank-dev-tex` (`TEX_EXECUTION_MODE=docker_exec`, `TEX_DOCKER_CONTAINER=qbank-dev-tex`), cùng `TASK_EXECUTION_MODE=inline`:
+
+```bash
+# Kiểm tra 2 container nền đang chạy
+docker ps --filter name=qbank-dev
+
+# Backend dev server (chạy trong backend/ hoặc truyền PYTHONPATH=backend)
+cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000
+# Hoặc từ thư mục gốc repo:
+PYTHONPATH=backend backend/.venv/bin/uvicorn app.main:app --reload --port 8000
+
+# Database migration (Alembic)
+cd backend && .venv/bin/alembic upgrade head
+cd backend && .venv/bin/alembic revision --autogenerate -m "mo_ta_migration"
+
+# Backend lint, format check & tests
+backend/.venv/bin/ruff check backend/app backend/tests
+backend/.venv/bin/ruff format --check backend/app backend/tests
+backend/.venv/bin/pytest backend/tests -v
+backend/.venv/bin/pytest backend/tests/ingestion/test_omml_to_latex.py -v
+
+# Frontend dev server, lint, typecheck, test & build
+cd frontend && pnpm dev
+cd frontend && pnpm lint
+cd frontend && pnpm exec tsc -b --noEmit
+cd frontend && pnpm vitest run
+cd frontend && pnpm vitest run src/components/math/MathText.test.tsx
+cd frontend && pnpm build
+```
+
+> [!WARNING]
+> **Lưu ý công cụ Frontend (`pnpm` 9 & `tsconfig` project references):**
+> - **KHÔNG** dùng `pnpm -C frontend vitest run` hoặc `pnpm --dir frontend vitest run`: trên `pnpm` 9.x sẽ lỗi `ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL` (exit 254). Luôn chạy `cd frontend && pnpm vitest run` (hoặc `pnpm --dir frontend exec vitest run`).
+> - **KHÔNG** dùng `tsc --noEmit` đơn lẻ: `frontend/tsconfig.json` dùng project references nên `tsc --noEmit` bỏ qua kiểm tra thực tế; bắt buộc dùng `pnpm exec tsc -b --noEmit`.
+
+### Docker Compose (Ubuntu Server Production / môi trường có đủ Docker)
 ```bash
 # Khởi động / build lại toàn bộ stack
 docker compose up -d --build
@@ -24,44 +60,78 @@ docker compose logs -f backend worker
 docker compose exec -T backend uv run alembic upgrade head
 docker compose exec -T backend uv run alembic revision --autogenerate -m "mo_ta_migration"
 
-# Backend lint & format check (Ruff)
+# Backend lint, format check & test
 docker compose exec -T backend uv run ruff check .
 docker compose exec -T backend uv run ruff format --check .
-
-# Backend test (1 file đơn lẻ & toàn bộ)
 docker compose exec -T backend uv run pytest tests/ingestion/test_omml_to_latex.py
 docker compose exec -T backend uv run pytest
 
-# Frontend lint, typecheck & test (1 file đơn lẻ) — chạy trong thư mục frontend/ hoặc container dev
-pnpm --dir frontend lint
-pnpm --dir frontend exec tsc --noEmit
-pnpm --dir frontend vitest run src/components/math/MathText.test.tsx
+# Frontend lint, typecheck & test
+cd frontend && pnpm lint
+cd frontend && pnpm exec tsc -b --noEmit
+cd frontend && pnpm vitest run src/components/math/MathText.test.tsx
 ```
 
-### Local Dev (Windows PowerShell / SSH trực tiếp, ưu tiên `uv` & `pnpm`)
-```powershell
-# Cài dependencies
-cd backend; uv sync --all-groups
-cd frontend; pnpm install
+## Kiến trúc Modular & Layered và Quy trình Thay đổi Tính năng
 
-# Chạy dev servers (đặt TASK_EXECUTION_MODE=inline trong .env nếu không có Redis)
-cd backend; uv run uvicorn app.main:app --reload --port 8000
-cd backend; uv run arq app.workers.settings.WorkerSettings   # chỉ cần khi TASK_EXECUTION_MODE=arq
-cd frontend; pnpm dev
+Kiến trúc mã nguồn tuân thủ đồ thị phụ thuộc 1 chiều (**0 chu trình, 0 import ngược tầng**); xem bản đồ chi tiết từng file và hàm tại [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) và đặc tả phân tầng tại [docs/phase_refactor.md](docs/phase_refactor.md).
 
-# Database migration (Alembic)
-cd backend; uv run alembic upgrade head
-cd backend; uv run alembic revision --autogenerate -m "mo_ta_migration"
+### 1. Thêm hoặc Sửa tính năng Backend (`backend/app/`)
+1. **Dữ liệu & Hợp đồng (`models/` & `schemas/`):**
+   - Khai báo/cập nhật ORM model trong `app/models/<feature>.py` (đăng ký trong `app/models/__init__.py`) và tạo Alembic migration mới (`alembic revision --autogenerate`).
+   - Định nghĩa Pydantic v2 DTO trong `app/schemas/<feature>.py`. `schemas/` chỉ được import từ `app/core/*`, tuyệt đối không import `services/` hay `routes/`.
+2. **Nghiệp vụ thuần (`services/<feature>/service.py`):**
+   - Toàn bộ logic truy vấn ORM, hydrate, validate nghiệp vụ, versioning đặt trong `app/services/<feature>/`.
+   - **Cấm** import `fastapi`, `HTTPException`, `app.routes`, hay `app.workers` trong `services/`. Dùng các lớp exception miền từ `app.core.exceptions` (`AppError`, `BadRequestError`, `NotFoundError`, `ConflictError`, `UnprocessableError`, `UnauthorizedError`).
+   - Tái sử dụng helper dùng chung trong `app/services/common/` (`escape_like`, `collect_*`, `inject_asset_urls_*`, `rewrite_*`) thay vì lặp lại logic.
+3. **Lớp điều phối HTTP mỏng (`routes/<feature>.py` & `routes/__init__.py`):**
+   - Endpoint chỉ validate input qua FastAPI/Pydantic, lấy `db`/`storage`/`settings` từ `app.routes.deps`, gọi hàm `services/<feature>/`, và trả response (hoặc set cookie / `FileResponse` / `StreamingResponse`).
+   - **Bất biến thứ tự route:** Các route tĩnh hoặc tiền tố đặc biệt **bắt buộc đặt trước** route tham số động `/{id}` (vd. `/vector`, `/tikz/templates`, `/tikz/preview` trước `/{asset_id}`; `/from-import/{import_job_id}` trước `/{exam_id}`; `/toolchain-status` trước `/{export_id}`), và giữ đúng thứ tự `include_router` trong `app/routes/__init__.py`.
+   - Không import chéo giữa các file `routes/*.py` (ngoài `routes/deps.py` và `routes/__init__.py`).
+4. **Kiểm thử & Kiểm tra AST:**
+   - Viết/cập nhật test trong `backend/tests/`, sau đó chạy `ruff check`, `ruff format --check`, kiểm tra 0 chu trình AST / 0 vi phạm tầng `services/`, và chạy `pytest`.
 
-# Lint & typecheck
-cd backend; uv run ruff check .
-cd backend; uv run ruff format --check .
-cd frontend; pnpm lint
-cd frontend; pnpm exec tsc --noEmit
+### 2. Xóa hoặc Ngừng dùng tính năng
+1. **Tra ngược tác động trước khi xóa:** Kiểm tra trong [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) (đặc biệt Mục 3 & Mục 4) và grep toàn repo (`rg`) xem `services/common/*`, `routes/__init__.py`, `workers/settings.py`, `App.tsx`, `api/hooks/index.ts`, `api/types/index.ts`, và `tests/` nào đang tham chiếu tới module đó.
+2. **Xóa từng lớp từ trên xuống dưới:** Xóa theo thứ tự Frontend (`App.tsx` → `pages/<PageName>/` → `api/hooks/` → `api/types/`) và Backend (`routes/<feature>.py` + `routes/__init__.py` → `workers/` nếu có → `services/<feature>/` → `schemas/` → `tests/`).
+3. **Bảo toàn lịch sử Database:** Tuyệt đối **không** xóa hoặc sửa trực tiếp các file migration đã phát hành trong `backend/alembic/versions/`; nếu cần bỏ bảng/cột DB, hãy tạo một Alembic migration mới ở bước cuối cùng.
 
-# Chạy 1 file test đơn lẻ
-cd backend; uv run pytest tests/ingestion/test_omml_to_latex.py
-cd frontend; pnpm vitest run src/components/math/MathText.test.tsx
+### 3. Thêm hoặc Sửa tính năng Frontend (`frontend/src/`)
+1. **Kiểu dữ liệu & API Hooks (`api/types/` & `api/hooks/`):**
+   - Thêm type/interface vào đúng file miền trong `src/api/types/<domain>.ts` và đảm bảo re-export qua `src/api/types/index.ts`.
+   - Thêm TanStack Query hooks vào `src/api/hooks/<domain>.ts` (dùng `apiFetch` từ `src/api/client.ts`) và re-export qua `src/api/hooks/index.ts`.
+2. **Components & Pages (`components/` & `pages/<PageName>/`):**
+   - Thành phần dùng chung nhiều trang đặt tại `src/components/<group>/` (không được import từ `src/pages/`).
+   - Mỗi màn hình đặt gọn trong `src/pages/<PageName>/` kèm `index.ts` và các subcomponent/helper nội bộ trang; **tuyệt đối không** import chéo giữa `pages/A/` và `pages/B/`.
+   - Đăng ký route tại `src/App.tsx` (và mục điều hướng tại `src/components/layout/AppLayout.tsx` nếu là trang chính).
+3. **Kiểm thử:** Chạy đủ `cd frontend && pnpm exec tsc -b --noEmit && pnpm lint && pnpm vitest run && pnpm build`.
+
+## Bảo trì & Cập nhật dự án lên GitHub
+
+### Checklist bắt buộc trước khi commit
+- Backend:
+  - `backend/.venv/bin/ruff check backend/app backend/tests` (0 lỗi)
+  - `backend/.venv/bin/ruff format --check backend/app backend/tests` (0 lệch format)
+  - `backend/.venv/bin/pytest backend/tests -v` (100% passed, 0 skipped)
+  - Kiểm tra OpenAPI schema & đồ thị phụ thuộc AST (0 chu trình, `services/` không import `fastapi`/`routes`/`workers`).
+- Frontend:
+  - `cd frontend && pnpm exec tsc -b --noEmit` (0 lỗi TypeScript)
+  - `cd frontend && pnpm lint` (0 lỗi ESLint)
+  - `cd frontend && pnpm vitest run` (100% passed)
+  - `cd frontend && pnpm build` (build Vite sạch)
+
+### Quy trình Git (Chạy bằng user `phuoc`)
+> [!CAUTION]
+> **Tuyệt đối KHÔNG chạy `git commit` bằng user `root`!** Mã nguồn trên host thuộc sở hữu user `phuoc`; commit bằng `root` sẽ gây lệch quyền sở hữu file (`.git/objects` thuộc `root`) hoặc lỗi `dubious ownership`. Luôn chuyển sang `phuoc` (`su - phuoc` hoặc SSH với user `phuoc`).
+
+- Không bao giờ stage/commit các tệp bí mật, dữ liệu mẫu có bản quyền hoặc artifact build: `.env`, `example-data/`, `data/`, `backend/.venv/`, `frontend/node_modules/`, `frontend/dist/`, `/tmp/*`.
+- Luôn kiểm tra trước khi push:
+```bash
+git status
+git diff --stat
+git add -A
+git commit -m "<type>: <mô tả ngắn gọn bằng tiếng Anh hoặc tiếng Việt rõ nghĩa>"
+git push origin main
 ```
 
 ## Domain Rules (Non-Negotiable)

@@ -1,0 +1,1 @@
+export { ExamDetailPage } from "./ExamDetailPage";

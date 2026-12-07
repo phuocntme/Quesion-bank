@@ -9,9 +9,10 @@ import pytest
 from lxml import etree
 
 from app.core.config import Settings
+from app.core.toolchain import ToolchainRunner
 from app.schemas.figures import FunctionPlot2DSpec, VariationTableSpec
-from app.services.export.docx_exporter import export_collection_docx, export_exam_docx
-from app.services.export.models import (
+from app.services.exports.docx_exporter import export_collection_docx, export_exam_docx
+from app.services.exports.models import (
     ExportAssetData,
     ExportBranding,
     ExportCollectionData,
@@ -19,8 +20,7 @@ from app.services.export.models import (
     ExportQuestion,
     ExportSection,
 )
-from app.services.export.omml_writer import M, W
-from app.services.export.toolchain import ToolchainRunner
+from app.services.exports.omml_writer import M, W
 
 _ExamBundle = tuple[ExportExam, ExportBranding, dict[str, ExportAssetData]]
 

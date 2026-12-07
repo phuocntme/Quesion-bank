@@ -8,10 +8,10 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.core.fonts import resolve_font_family, validate_font_key
+from app.core.toolchain import ToolchainRunner, assert_safe_latex, isolated_job_dir
 from app.schemas.figures import FunctionPlot2DSpec, VariationTableSpec
-from app.services.export.font_map import resolve_font_family, validate_font_key
-from app.services.export.latex_escape import escape_latex_text
-from app.services.export.toolchain import ToolchainRunner, assert_safe_latex, isolated_job_dir
+from app.services.exports.latex_escape import escape_latex_text
 
 
 def test_assert_safe_latex_blocks_dangerous_macros_and_legacy_vietnamese_pkgs():

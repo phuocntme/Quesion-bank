@@ -1,0 +1,1 @@
+"""Access gate service."""

@@ -6,7 +6,7 @@ import latex2mathml.converter
 import pytest
 from lxml import etree
 
-from app.services.export.omml_writer import (
+from app.services.exports.omml_writer import (
     M,
     batch_latex_to_omml,
     latex_to_omml_fallback,

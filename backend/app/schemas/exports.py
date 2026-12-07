@@ -54,3 +54,10 @@ class ToolchainStatusOut(BaseModel):
     container: str | None = None
     healthy: bool
     tools: dict[str, ToolchainToolStatus] = Field(default_factory=dict)
+
+
+class ExportLogOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    log_text: str | None = None
+    error_message: str | None = None

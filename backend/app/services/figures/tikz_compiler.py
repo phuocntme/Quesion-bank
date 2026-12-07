@@ -5,9 +5,14 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 
+from app.core.fonts import resolve_font_family
 from app.core.storage import sanitize_svg
-from app.services.export.font_map import resolve_font_family
-from app.services.export.toolchain import ToolchainRunner, assert_safe_latex, isolated_job_dir
+from app.core.toolchain import (
+    ToolchainRunner,
+    assert_safe_latex,
+    extract_latex_error,
+    isolated_job_dir,
+)
 
 PREAMBLE_VERSION = "v1"
 
@@ -25,17 +30,6 @@ def compute_tikz_cache_key(source_code: str, font_key: str = "tex_gyre_termes") 
     """Compute deterministic SHA-256 cache key for TikZ source + preamble/font version."""
     payload = f"{PREAMBLE_VERSION}:{font_key}:{source_code.strip()}".encode()
     return hashlib.sha256(payload).hexdigest()
-
-
-def extract_latex_error(log_text: str) -> str:
-    """Extract concise LaTeX `! ...` error lines from XeLaTeX output."""
-    lines = log_text.splitlines()
-    for idx, line in enumerate(lines):
-        if line.startswith("! "):
-            snippet = lines[idx : min(len(lines), idx + 4)]
-            return "\n".join(snippet).strip()
-    tail = [ln for ln in lines[-8:] if ln.strip()]
-    return "\n".join(tail).strip() or "Biên dịch XeLaTeX thất bại."
 
 
 def build_standalone_tikz_doc(source_code: str, font_key: str = "tex_gyre_termes") -> str:

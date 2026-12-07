@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from app.core.config import Settings
+from app.core.toolchain import ToolchainRunner
 from app.schemas.figures import FunctionPlot2DSpec, VariationTableSpec
-from app.services.export.toolchain import ToolchainRunner
 from app.services.figures.function_plot_2d import render_function_plot_pgfplots
 from app.services.figures.svg_rasterizer import svg_bytes_to_png
 from app.services.figures.tikz_compiler import compile_tikz_to_svg

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.core.storage import sanitize_svg
-from app.services.export.toolchain import ToolchainRunner, isolated_job_dir
+from app.core.toolchain import ToolchainRunner, isolated_job_dir
 
 
 async def svg_bytes_to_png(

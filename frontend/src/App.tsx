@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AccessGateModal } from "./components/AccessGateModal";
+import { AccessGateModal } from "./components/access/AccessGateModal";
 import { AppLayout } from "./components/layout/AppLayout";
 import { BrandingPage } from "./pages/BrandingPage";
 import { CollectionDetailPage } from "./pages/CollectionDetailPage";

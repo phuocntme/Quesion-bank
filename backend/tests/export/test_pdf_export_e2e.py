@@ -7,8 +7,9 @@ from pathlib import Path
 import pytest
 
 from app.core.config import Settings
-from app.services.export.latex_builder import build_collection_latex
-from app.services.export.models import (
+from app.core.toolchain import ToolchainRunner
+from app.services.exports.latex_builder import build_collection_latex
+from app.services.exports.models import (
     ExportAssetData,
     ExportBranding,
     ExportCollectionData,
@@ -16,8 +17,7 @@ from app.services.export.models import (
     ExportQuestion,
     ExportSection,
 )
-from app.services.export.toolchain import ToolchainRunner
-from app.services.export.xelatex_runner import compile_latex_to_pdf
+from app.services.exports.xelatex_runner import compile_latex_to_pdf
 from app.services.ingestion.matcher import parse_docx_combined
 
 SAMPLE_DOCX = (
