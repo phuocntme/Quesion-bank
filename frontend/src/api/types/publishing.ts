@@ -1,4 +1,4 @@
-import type { Question, QuestionType } from "./questions";
+import type { CognitiveLevel, Question, QuestionStatus, QuestionType } from "./questions";
 
 export interface BrandingProfile {
   id: string;
@@ -94,9 +94,9 @@ export interface ExamCollection {
 export interface ExportJob {
   id: string;
   job_record_id: string;
-  target_type: "exam" | "collection";
+  target_type: "exam" | "variant" | "collection" | "exam_variants_bundle";
   target_id: string;
-  format: "pdf" | "tex_zip" | "docx" | "xlsx" | "csv";
+  format: "pdf" | "tex_zip" | "docx" | "xlsx" | "csv" | "bundle_zip";
   mode: "exam_only" | "answer_key" | "full_solution";
   options_json?: Record<string, unknown> | null;
   status: "queued" | "running" | "completed" | "failed" | string;
@@ -139,4 +139,82 @@ export interface ExportLogResponse {
 export interface FromImportExamsResult {
   exams: Exam[];
   collection_id: string | null;
+}
+
+export interface MatrixSlotIn {
+  part_label: string;
+  question_type: QuestionType;
+  taxonomy_node_ids: string[];
+  cognitive_levels: CognitiveLevel[];
+  tag_names: string[];
+  count: number;
+  points_each?: number | null;
+}
+
+export interface ExamGenerateRequest {
+  title: string;
+  code?: string | null;
+  school_year?: string | null;
+  subject_label?: string;
+  grade_label?: string | null;
+  duration_minutes?: number | null;
+  total_points?: number | null;
+  blueprint_id?: string | null;
+  blueprint_code?: string | null;
+  branding_profile_id?: string | null;
+  slots: MatrixSlotIn[];
+  allowed_statuses?: QuestionStatus[];
+  avoid_duplicates?: boolean;
+  seed?: number;
+}
+
+export interface MatrixDeficitOut {
+  part_label: string;
+  question_type: string;
+  taxonomy_node_ids: string[];
+  cognitive_levels: string[];
+  requested: number;
+  selected: number;
+  missing: number;
+}
+
+export interface ExamGenerateOut {
+  exam: Exam;
+  deficits: MatrixDeficitOut[];
+}
+
+export interface ExamItemSwapRequest {
+  replacement_question_id?: string | null;
+  allowed_statuses?: QuestionStatus[];
+  seed?: number | null;
+}
+
+export interface ExamVariantsGenerateRequest {
+  variant_codes: string[];
+  base_seed?: number;
+  shuffle_questions?: boolean;
+  shuffle_options?: boolean;
+  replace_existing?: boolean;
+}
+
+export interface ExamVariantOut {
+  id: string;
+  exam_id: string;
+  variant_code: string;
+  seed: number;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
+  permutation_json: Record<string, unknown>;
+  answer_key_json: {
+    by_part?: Record<string, Record<string, unknown>>;
+    flat?: Array<{
+      part: string;
+      number: number;
+      type: string;
+      answer: string;
+      statements?: Record<string, boolean | null>;
+    }>;
+  };
+  created_at: string;
+  updated_at: string;
 }

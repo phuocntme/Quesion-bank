@@ -23,7 +23,7 @@
 flowchart TD
   subgraph Delivery["Lớp Điều phối (Backend Delivery)"]
     Main["app/main.py"]
-    Routes["app/routes/* (14 routers + deps.py)"]
+    Routes["app/routes/* (18 routers + deps.py)"]
     Workers["app/workers/* (ARQ thin wrappers)"]
   end
 
@@ -34,7 +34,8 @@ flowchart TD
     SvcAssets["services/assets (media_service, vector_service)"]
     SvcImports["services/imports (service, runner)"]
     SvcExports["services/exports (service, runner, builders)"]
-    SvcExams["services/exams / collections"]
+    SvcExams["services/exams (service, generator, shuffler) / collections"]
+    SvcPhase34["services/{ocr, dedup, templates, ai}"]
     SvcJobs["services/jobs (service, dispatcher)"]
     SvcEngines["services/ingestion/* & services/figures/*"]
   end
@@ -46,7 +47,7 @@ flowchart TD
   end
 
   subgraph Frontend["Frontend (frontend/src/)"]
-    FePages["pages/<PageName>/* (11 trang độc lập)"]
+    FePages["pages/<PageName>/* (15 trang độc lập)"]
     FeComps["components/* (dùng chung)"]
     FeHooks["api/hooks/* & api/client.ts"]
     FeTypes["api/types/* & utils/labels.ts"]
@@ -93,14 +94,14 @@ flowchart TD
 |---|---|---|---|
 | **Core** | `backend/app/core/` | Cấu hình (`Settings`), hệ phân cấp `AppError`, bảng ánh xạ font `FONT_MAP`, bảo mật (`AccessKeyMiddleware`, cookie HMAC, Fernet), lưu trữ `StorageBackend` + `sanitize_svg`, runner `ToolchainRunner` + `assert_safe_latex`. | Không import `db`, `models`, `schemas`, `services`, `routes`, `workers`. |
 | **DB** | `backend/app/db/` | `Base`, `UUIDPrimaryKeyMixin`, `TimestampMixin`, `get_engine()`, `get_sessionmaker()`, `get_db_session()`. | Không import `models` (trừ `alembic/env.py`), `schemas`, `services`, `routes`, `workers`. |
-| **Models** | `backend/app/models/` | 12 file định nghĩa 19 bảng SQLAlchemy 2 ORM (`__init__.py` export đủ 19 model cho Alembic). | Không import `schemas`, `services`, `routes`, `workers`. |
-| **Schemas** | `backend/app/schemas/` | 13 file DTO Pydantic v2 validate request/response, validate payload theo 4 loại câu hỏi, trích xuất văn bản tìm kiếm `extract_search_text`. | Chỉ import `core` (vd. `schemas/branding.py` → `app.core.fonts`); không import `services`, `routes`, `workers`. |
-| **Services** | `backend/app/services/` | Toàn bộ logic nghiệp vụ thuần (CRUD, hydrate, versioning, QA, DOCX ingestion, đồ họa vector/TikZ, xuất PDF/DOCX/XLSX/CSV, job dispatcher, SSE stream). Ném `core.exceptions.AppError`. | **0 import** `fastapi`, `app.routes`, `app.workers`. Các helper dùng chung đặt tại `services/common/`. |
-| **Routes** | `backend/app/routes/` | 14 controller HTTP mỏng + `deps.py` + `register_routes`. Parse tham số HTTP, `Depends(...)`, gọi service, set cookie / `FileResponse` / `StreamingResponse`. | Không import chéo giữa các `routes/*.py` (trừ `routes/deps.py` & `routes/__init__.py`); không query SQLAlchemy trực tiếp. |
+| **Models** | `backend/app/models/` | 15 file định nghĩa 22 bảng SQLAlchemy 2 ORM (`__init__.py` export đủ 22 model cho Alembic). | Không import `schemas`, `services`, `routes`, `workers`. |
+| **Schemas** | `backend/app/schemas/` | 17 file DTO Pydantic v2 validate request/response, payload 4 loại câu hỏi, OCR, Dedup, SymPy Template, BYOK AI. | Chỉ import `core`; không import `services`, `routes`, `workers`. |
+| **Services** | `backend/app/services/` | Toàn bộ logic nghiệp vụ thuần (CRUD, hydrate, versioning, QA, DOCX/OCR ingestion, dedup, SymPy sandbox, AI BYOK, vector/TikZ, xuất PDF/DOCX/XLSX/CSV/bundle_zip). Ném `core.exceptions.AppError`. | **0 import** `fastapi`, `app.routes`, `app.workers`. Các helper dùng chung đặt tại `services/common/`. |
+| **Routes** | `backend/app/routes/` | 18 controller HTTP mỏng + `deps.py` + `register_routes`. Parse tham số HTTP, `Depends(...)`, gọi service, set cookie / `FileResponse` / `StreamingResponse`. | Không import chéo giữa các `routes/*.py` (trừ `routes/deps.py` & `routes/__init__.py`); không query SQLAlchemy trực tiếp. |
 | **Workers** | `backend/app/workers/` | `WorkerSettings` (`process_docx_import_task`, `process_export_task`) ủy quyền trực tiếp cho `services/imports/runner.py` & `services/exports/runner.py`. | Không chứa logic pipeline; chỉ giải mã UUID và gọi `runner`. |
-| **Frontend API** | `frontend/src/api/` | `client.ts` (`apiFetch`, `ApiError`, `UNAUTHORIZED_EVENT`), `types/*` (5 file miền + `index.ts`), `hooks/*` (10 file TanStack Query + `index.ts`). | Không import `components/*` hay `pages/*`. |
+| **Frontend API** | `frontend/src/api/` | `client.ts` (`apiFetch`, `ApiError`, `UNAUTHORIZED_EVENT`), `types/*` (9 file miền + `index.ts`), `hooks/*` (14 file TanStack Query + `index.ts`). | Không import `components/*` hay `pages/*`. |
 | **Frontend Components** | `frontend/src/components/` | UI tái sử dụng đa trang (`access`, `export`, `figures`, `layout`, `math`, `questions`, `tables`). | Không import ngược từ `pages/*`. |
-| **Frontend Pages** | `frontend/src/pages/` | 11 thư mục trang độc lập (`<PageName>/index.ts` + subcomponent/helper nội bộ). | **0 cross-page import** (`pages/A/*` không import `pages/B/*`). |
+| **Frontend Pages** | `frontend/src/pages/` | 15 thư mục trang độc lập (`<PageName>/index.ts` + subcomponent/helper nội bộ). | **0 cross-page import** (`pages/A/*` không import `pages/B/*`). |
 
 ---
 
@@ -412,21 +413,25 @@ flowchart TD
 
 ## 5. Danh mục chi tiết Frontend
 
-### 5.1. Điều hướng `App.tsx` & `pages/*` (11 thư mục trang)
+### 5.1. Điều hướng `App.tsx` & `pages/*` (15 thư mục trang)
 
 | Route (`App.tsx`) | Thư mục Trang | Các file trong thư mục | Hooks (`api/hooks`) & Shared Components sử dụng |
 |---|---|---|---|
 | `/questions` (và `/`, `*`) | `pages/QuestionsPage/` | `index.ts`, `QuestionsPage.tsx` | `useQuestions`, `useDeleteQuestion`, `useTaxonomyTree`, `useTags`; `QuestionCardBody` |
-| `/questions/new`, `/questions/:id/edit` | `pages/QuestionEditorPage/` | `index.ts`, `QuestionEditorPage.tsx`, `BlockListEditor.tsx`, `VersionHistoryPanel.tsx`, `defaults.ts` | `useQuestion`, `useQuestionVersions`, `useCreateQuestion`, `useUpdateQuestion`, `useRestoreQuestionVersion`, `useTaxonomyTree`, `useTags`, `useCreateTag`, `uploadAssetFile`, `useCreateVectorAsset`, `useUpdateVectorAsset`; `VariationTableBuilder`, `FunctionPlot2DBuilder`, `TikZEditorModal`, `GroupedStatsTableEditor`, `QuestionCardBody` |
+| `/questions/new`, `/questions/:id/edit` | `pages/QuestionEditorPage/` | `index.ts`, `QuestionEditorPage.tsx`, `BlockListEditor.tsx`, `VersionHistoryPanel.tsx`, `defaults.ts` | `useQuestion`, `useQuestionVersions`, `useCreateQuestion`, `useUpdateQuestion`, `useRestoreQuestionVersion`, `useCheckTextDuplicates`, `useAiStatus`, `useAiSolveQuestion`, `useAiGenerateVariant`, `useAiDraftTemplate`, `useCreateTemplate`, `useTaxonomyTree`, `useTags`, `useCreateTag`, `uploadAssetFile`, `useCreateVectorAsset`, `useUpdateVectorAsset`; `VariationTableBuilder`, `FunctionPlot2DBuilder`, `TikZEditorModal`, `GroupedStatsTableEditor`, `QuestionCardBody` |
 | `/imports` | `pages/ImportUploadPage/` | `index.ts`, `ImportUploadPage.tsx` | `useBlueprints`, `useImportJobs`, `useStartDocxImport`, `useJobRecord` |
-| `/imports/:jobId` | `pages/ImportStagingPage/` | `index.ts`, `ImportStagingPage.tsx`, `StagingQuickEditModal.tsx`, `helpers.ts` | `useImportJob`, `useImportItems`, `useUpdateImportItem`, `useApproveImportItem`, `useRejectImportItem`, `useApproveCleanItems`, `useCreateExamsFromImport`, `useTaxonomyTree`; `QuestionCardBody` |
+| `/imports/:jobId` | `pages/ImportStagingPage/` | `index.ts`, `ImportStagingPage.tsx`, `StagingQuickEditModal.tsx`, `helpers.ts` | `useImportJob`, `useImportItems`, `useUpdateImportItem`, `useApproveImportItem`, `useRejectImportItem`, `useApproveCleanItems`, `useCreateExamsFromImport`, `useAiStatus`, `useAiSuggestTags`, `useTaxonomyTree`; `QuestionCardBody` |
+| `/ocr` | `pages/OcrWorkbenchPage/` | `index.ts`, `OcrWorkbenchPage.tsx`, `RegionCropCanvas.tsx`, `RegionCropCanvas.test.tsx` | `useOcrHealth`, `useOcrSessions`, `useOcrSession`, `useInspectOcrUpload`, `useCreateOcrSession`, `useDeleteOcrSession`, `useRunOcrPage`, `useRunOcrRegion`, `usePostprocessOcrSession`, `useSaveOcrDraft`, `useCommitOcrToImport`, `useBlueprints`; `MathText` |
 | `/taxonomy` | `pages/TaxonomyPage/` | `index.ts`, `TaxonomyPage.tsx`, `TaxonomyBranch.tsx` | `useTaxonomyTree`, `useCreateTaxonomy`, `useUpdateTaxonomy`, `useDeleteTaxonomy` |
-| `/exams` | `pages/ExamsPage/` | `index.ts`, `ExamsPage.tsx` | `useExams`, `useCreateExam`, `useDeleteExam`, `useBlueprints`, `useBrandingProfiles`; `ExportModal` |
-| `/exams/:id` | `pages/ExamDetailPage/` | `index.ts`, `ExamDetailPage.tsx`, `ExamSectionItemRow.tsx`, `QuestionPickerModal.tsx` | `useExam`, `useUpdateExam`, `useUpdateExamStructure`, `useBlueprints`, `useBrandingProfiles`, `useTaxonomyTree`, `useQuestion`, `useQuestions`; `ExportModal`, `QuestionCardBody` |
+| `/blueprints` | `pages/BlueprintsPage/` | `index.ts`, `BlueprintsPage.tsx`, `blueprintHelpers.ts`, `blueprintHelpers.test.ts` | `useBlueprints`, `useCreateBlueprint`, `useUpdateBlueprint`, `useDeleteBlueprint` |
+| `/templates` | `pages/TemplatesPage/` | `index.ts`, `TemplatesPage.tsx`, `starterTemplates.ts`, `starterTemplates.test.ts` | `useTemplates`, `useCreateTemplate`, `useUpdateTemplate`, `useDeleteTemplate`, `usePreviewTemplateDraft`, `useGenerateQuestionsFromTemplate`; `QuestionCardBody` |
+| `/exams` | `pages/ExamsPage/` | `index.ts`, `ExamsPage.tsx`, `MatrixGeneratorModal.tsx` | `useExams`, `useCreateExam`, `useDeleteExam`, `useGenerateExamFromMatrix`, `useBlueprints`, `useBrandingProfiles`, `useTaxonomyTree`; `ExportModal` |
+| `/exams/:id` | `pages/ExamDetailPage/` | `index.ts`, `ExamDetailPage.tsx`, `ExamSectionItemRow.tsx`, `ExamVariantsPanel.tsx`, `QuestionPickerModal.tsx` | `useExam`, `useUpdateExam`, `useUpdateExamStructure`, `useSwapExamItem`, `useExamDuplicates`, `useExamVariants`, `useGenerateExamVariants`, `useDeleteExamVariant`, `useBlueprints`, `useBrandingProfiles`, `useTaxonomyTree`, `useQuestion`, `useQuestions`; `ExportModal`, `QuestionCardBody` |
 | `/collections` | `pages/CollectionsPage/` | `index.ts`, `CollectionsPage.tsx` | `useCollections`, `useCreateCollection`, `useDeleteCollection`, `useBrandingProfiles`; `ExportModal` |
 | `/collections/:id` | `pages/CollectionDetailPage/` | `index.ts`, `CollectionDetailPage.tsx` | `useCollection`, `useUpdateCollection`, `useUpdateCollectionItems`, `useExams`, `useBrandingProfiles`; `ExportModal` |
 | `/branding` | `pages/BrandingPage/` | `index.ts`, `BrandingPage.tsx`, `BrandingPreviewCard.tsx`, `formUtils.ts` | `useBrandingProfiles`, `useCreateBranding`, `useUpdateBranding`, `useDeleteBranding`, `uploadAssetFile` |
 | `/exports` | `pages/ExportsPage/` | `index.ts`, `ExportsPage.tsx`, `ToolchainStatusBar.tsx` | `useExportJobs`, `useExportLog`, `useToolchainStatus` |
+| `/settings/ai` | `pages/AiSettingsPage/` | `index.ts`, `AiSettingsPage.tsx` | `useAiStatus`, `useAiProviders`, `useCreateAiProvider`, `useUpdateAiProvider`, `useDeleteAiProvider`, `useTestAiProvider`, `useAiEmbedQuestions` |
 
 ### 5.2. `components/*`, `api/*` & `utils/labels.ts`
 

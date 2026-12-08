@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF &amp; Ảnh Workbench — OCR Nhẹ CPU + Cắt Hình 300 DPI + Markdown/KaTeX</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
+  />
+  <script
+    defer
+    src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"
+  ></script>
+  <script
+    defer
+    src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  ></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    .markdown-body table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 0.75rem 0;
+      font-size: 0.9rem;
+    }
+    .markdown-body th,
+    .markdown-body td {
+      border: 1px solid #cbd5e1;
+      padding: 0.4rem 0.6rem;
+      text-align: left;
+    }
+    .markdown-body th {
+      background-color: #f1f5f9;
+      font-weight: 600;
+    }
+    .markdown-body img {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 0.375rem;
+      border: 1px solid #e2e8f0;
+      margin: 0.5rem 0;
+    }
+    .markdown-body p {
+      margin: 0.45rem 0;
+      line-height: 1.65;
+    }
+    .markdown-body h1,
+    .markdown-body h2,
+    .markdown-body h3 {
+      font-weight: 700;
+      margin-top: 0.9rem;
+      margin-bottom: 0.4rem;
+    }
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 0.25rem 0;
+    }
+    #canvasStage {
+      user-select: none;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-base sm:text-lg font-bold text-slate-900">
+          PDF &amp; Ảnh OCR Workbench — Siêu nhẹ CPU (Hướng 2 + 3)
+        </h1>
+        <p class="text-xs text-slate-500">
+          Render nhanh · Khoanh cắt hình 300 DPI · VieSVTR v7 &amp; Tesseract Best + Pix2Text MFR-1.5 ONNX · Dán &amp; sửa Markdown/KaTeX
+        </p>
+      </div>
+      <div id="healthBadge" class="text-xs px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+        Đang kiểm tra engine...
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1440px] mx-auto px-4 py-4 space-y-4">
+    <!-- Top Upload & Open Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div
+          id="dropzone"
+          class="flex-1 min-w-[260px] border-2 border-dashed border-slate-300 rounded-lg px-4 py-2.5 cursor-pointer hover:border-indigo-500 hover:bg-indigo-50/40 transition flex items-center justify-between gap-2"
+        >
+          <input
+            id="fileInput"
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff"
+            class="hidden"
+          />
+          <div class="truncate">
+            <div id="dropzoneText" class="text-sm font-medium text-slate-700 truncate">
+              Chọn hoặc kéo thả file PDF / Ảnh (.pdf, .png, .jpg, .webp)
+            </div>
+            <div id="inspectText" class="text-xs text-slate-500">
+              Không chạy OCR nặng tự động — mở trang tức thì (&lt;0.5s)
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded bg-slate-100 text-xs font-medium text-slate-700 shrink-0">
+            Chọn tệp
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label for="pagesInput" class="text-xs font-medium text-slate-600">Trang PDF:</label>
+          <input
+            id="pagesInput"
+            type="text"
+            value="1-2"
+            placeholder="1-2"
+            class="w-24 rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+
+        <button
+          id="openBtn"
+          disabled
+          class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition"
+        >
+          Mở tài liệu
+        </button>
+
+        <span id="topStatus" class="text-xs text-slate-600"></span>
+      </div>
+
+      <div id="errorBox" class="hidden mt-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
+    </section>
+
+    <!-- Main 2-Column Workbench -->
+    <section id="workbench" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- LEFT: Page Viewer + Drag Crop/OCR Canvas + Figure Tray -->
+      <div class="lg:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Page Tabs + Overlay toggle -->
+        <div class="px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div id="pageTabs" class="flex flex-wrap items-center gap-1.5"></div>
+          <div class="flex items-center gap-2">
+            <label class="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+              <input id="toggleLayoutOverlay" type="checkbox" class="rounded text-indigo-600" />
+              <span>Hiện khung OCR <span class="text-[11px] text-slate-500">(Xanh: chữ · Tím: công thức)</span></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Drag Mode Toolbar -->
+        <div class="px-3 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="font-semibold text-slate-600 mr-1">Kéo chuột trên trang để:</span>
+            <button
+              data-mode="crop_figure"
+              class="drag-mode-btn px-2.5 py-1.5 rounded-md bg-amber-600 text-white font-semibold"
+            >
+              ✂️ Cắt hình (300 DPI)
+            </button>
+            <button
+              data-mode="ocr_formula"
+              class="drag-mode-btn px-2.5 py-1.5 rounded-md bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200"
+            >
+              ∑ OCR Công thức (Pix2Text 1.5)
+            </button>
+            <button
+              data-mode="ocr_text"
+              class="drag-mode-btn px-2.5 py-1.5 rounded-md bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200"
+            >
+              📝 OCR Đoạn chữ
+            </button>
+          </div>
+
+          <label id="formulaDisplayWrap" class="hidden flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+            <input id="formulaDisplayCheck" type="checkbox" checked class="rounded text-indigo-600" />
+            <span>Khối <code>$$...$$</code></span>
+          </label>
+        </div>
+
+        <!-- Full-page quick OCR & AI Hook Bar -->
+        <div class="px-3 py-2 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select
+              id="textEngineSelect"
+              class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs"
+            >
+              <option value="viesvtr_math" selected>Toán + Tiếng Việt tự động (MFD + VieSVTR + Pix2Text 1.5 — Chính xác nhất)</option>
+              <option value="viesvtr">VieSVTR v7 Nhanh (~4s/trang — Chỉ văn bản)</option>
+              <option value="tesseract">Tesseract Best Tiếng Việt (Nhanh, Apache-2.0)</option>
+              <option value="rapidocr">RapidOCR ONNX (Dự phòng)</option>
+            </select>
+            <button
+              id="ocrPageBtn"
+              class="px-3 py-1.5 rounded-md bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700 transition"
+            >
+              ⚡ OCR trang này
+            </button>
+            <button
+              id="ocrAllPagesBtn"
+              class="px-3 py-1.5 rounded-md bg-indigo-700 text-white text-xs font-semibold hover:bg-indigo-800 transition"
+            >
+              ⚡ OCR tất cả trang
+            </button>
+            <label class="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+              <input id="autoPostprocessCheck" type="checkbox" checked class="rounded text-indigo-600" />
+              <span>Tự chuẩn hóa sau OCR</span>
+            </label>
+          </div>
+
+          <button
+            id="aiAssistBtn"
+            title="Cổng AI Assist đã sẵn sàng ở app/ai_assist.py — sẽ kích hoạt khi tích hợp AI"
+            class="px-3 py-1.5 rounded-md border border-slate-300 bg-slate-100 text-slate-500 text-xs font-medium cursor-not-allowed"
+          >
+            🤖 AI hỗ trợ OCR (Sẽ tích hợp sau)
+          </button>
+        </div>
+
+        <!-- Interactive Page Canvas -->
+        <div class="p-3 bg-slate-100 overflow-auto max-h-[680px] flex justify-center">
+          <div id="canvasStage" class="relative inline-block shadow border border-slate-300 bg-white cursor-crosshair">
+            <img
+              id="activePageImg"
+              src=""
+              alt="Trang đang xem"
+              draggable="false"
+              class="block max-w-full h-auto select-none"
+            />
+            <div
+              id="selectionBox"
+              class="hidden absolute border-2 border-indigo-600 bg-indigo-500/20 pointer-events-none"
+            ></div>
+          </div>
+        </div>
+
+        <!-- Cropped Figures Tray -->
+        <div class="p-3 border-t border-slate-200 bg-white space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700" id="figuresTitle">
+              Khay hình đã cắt từ 300 DPI (0)
+            </span>
+            <span class="text-[11px] text-slate-500" id="actionHint">
+              Mẹo: Khoanh vùng hình trên trang để tự cắt và chèn vào con trỏ Markdown
+            </span>
+          </div>
+          <div id="figuresTray" class="grid grid-cols-3 sm:grid-cols-4 gap-2"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Markdown + LaTeX Editor (Paste / Edit) & Live KaTeX Preview -->
+      <div class="lg:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+        <div class="px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button data-view="split" class="view-tab px-2.5 py-1.5 rounded-md bg-indigo-600 text-white font-semibold">
+              Soạn + Xem trước
+            </button>
+            <button data-view="edit" class="view-tab px-2.5 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 font-semibold">
+              Chỉ Soạn / Dán
+            </button>
+            <button data-view="preview" class="view-tab px-2.5 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 font-semibold">
+              Chỉ Xem trước KaTeX
+            </button>
+            <button data-view="questions" id="questionsTabBtn" class="view-tab px-2.5 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 font-semibold">
+              📋 Câu hỏi đã tách (0)
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="postprocessBtn" class="px-2.5 py-1.5 rounded-md bg-amber-600 text-white font-semibold hover:bg-amber-700">
+              ✨ Xử lý &amp; Chuẩn hóa Data
+            </button>
+            <button id="saveDraftBtn" class="px-2.5 py-1.5 rounded-md bg-emerald-600 text-white font-semibold hover:bg-emerald-700">
+              Lưu nháp
+            </button>
+            <button id="copyMdBtn" class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">
+              Copy
+            </button>
+            <a id="dlMdLink" href="#" download class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">
+              Tải .md
+            </a>
+            <a id="dlJsonLink" href="#" download class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">
+              Tải .json
+            </a>
+            <a id="dlQuestionsLink" href="#" download class="hidden px-2.5 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-medium">
+              Tải questions.json
+            </a>
+          </div>
+        </div>
+
+        <div class="px-3 py-1.5 bg-indigo-50/50 border-b border-slate-200 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+          <span>Có thể dán trực tiếp Markdown + LaTeX từ công cụ ngoài vào đây, rồi kéo cắt hình bên trái hoặc bấm <b>✨ Xử lý &amp; Chuẩn hóa Data</b>.</span>
+          <span id="editorStatus" class="font-medium text-indigo-700"></span>
+        </div>
+
+        <div id="postprocessSummary" class="hidden px-3 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-900"></div>
+
+        <div class="p-3 space-y-3 flex-1">
+          <div id="editorPane">
+            <textarea
+              id="mdEditor"
+              rows="14"
+              placeholder="Dán Markdown/LaTeX vào đây hoặc bấm 'OCR cả trang này' / kéo khoanh vùng công thức, chữ, hình ở cột bên trái..."
+              class="w-full rounded-lg border border-slate-300 p-3 text-xs sm:text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            ></textarea>
+          </div>
+
+          <div id="previewPane" class="border border-slate-200 rounded-lg p-4 bg-white overflow-auto max-h-[420px]">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-2">
+              Xem trước trực tiếp (KaTeX + Bảng + Hình cắt)
+            </div>
+            <div id="previewBody" class="markdown-body text-sm text-slate-800"></div>
+          </div>
+
+          <div id="questionsPane" class="hidden space-y-3 overflow-auto max-h-[680px]"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Image Zoom Modal -->
+  <div id="imageModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="relative max-w-5xl max-h-[92vh] bg-white rounded-xl p-3 shadow-xl">
+      <button id="closeModalBtn" class="absolute top-2 right-2 px-2.5 py-1 rounded-md bg-slate-900 text-white text-xs font-semibold hover:bg-slate-700">
+        Đóng
+      </button>
+      <img id="modalImage" src="" alt="Phóng to" class="max-h-[85vh] max-w-full object-contain rounded" />
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const dropzone = document.getElementById("dropzone");
+    const dropzoneText = document.getElementById("dropzoneText");
+    const inspectText = document.getElementById("inspectText");
+    const pagesInput = document.getElementById("pagesInput");
+    const openBtn = document.getElementById("openBtn");
+    const topStatus = document.getElementById("topStatus");
+    const errorBox = document.getElementById("errorBox");
+    const healthBadge = document.getElementById("healthBadge");
+    const workbench = document.getElementById("workbench");
+    const pageTabs = document.getElementById("pageTabs");
+    const toggleLayoutOverlay = document.getElementById("toggleLayoutOverlay");
+    const canvasStage = document.getElementById("canvasStage");
+    const activePageImg = document.getElementById("activePageImg");
+    const selectionBox = document.getElementById("selectionBox");
+    const textEngineSelect = document.getElementById("textEngineSelect");
+    const ocrPageBtn = document.getElementById("ocrPageBtn");
+    const ocrAllPagesBtn = document.getElementById("ocrAllPagesBtn");
+    const aiAssistBtn = document.getElementById("aiAssistBtn");
+    const formulaDisplayWrap = document.getElementById("formulaDisplayWrap");
+    const formulaDisplayCheck = document.getElementById("formulaDisplayCheck");
+    const figuresTitle = document.getElementById("figuresTitle");
+    const figuresTray = document.getElementById("figuresTray");
+    const mdEditor = document.getElementById("mdEditor");
+    const previewBody = document.getElementById("previewBody");
+    const editorPane = document.getElementById("editorPane");
+    const previewPane = document.getElementById("previewPane");
+    const questionsPane = document.getElementById("questionsPane");
+    const questionsTabBtn = document.getElementById("questionsTabBtn");
+    const postprocessSummary = document.getElementById("postprocessSummary");
+    const postprocessBtn = document.getElementById("postprocessBtn");
+    const autoPostprocessCheck = document.getElementById("autoPostprocessCheck");
+    const editorStatus = document.getElementById("editorStatus");
+    const saveDraftBtn = document.getElementById("saveDraftBtn");
+    const copyMdBtn = document.getElementById("copyMdBtn");
+    const dlMdLink = document.getElementById("dlMdLink");
+    const dlJsonLink = document.getElementById("dlJsonLink");
+    const dlQuestionsLink = document.getElementById("dlQuestionsLink");
+    const imageModal = document.getElementById("imageModal");
+    const modalImage = document.getElementById("modalImage");
+    const closeModalBtn = document.getElementById("closeModalBtn");
+
+    let selectedFile = null;
+    let sessionData = null;
+    let activePageNo = 1;
+    let dragMode = "crop_figure"; // crop_figure | ocr_formula | ocr_text
+    let isDragging = false;
+    let dragStart = null;
+    let previewTimer = null;
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.remove("hidden");
+    }
+    function clearError() {
+      errorBox.textContent = "";
+      errorBox.classList.add("hidden");
+    }
+    function openModal(src) {
+      modalImage.src = src;
+      imageModal.classList.remove("hidden");
+    }
+    closeModalBtn.addEventListener("click", () => imageModal.classList.add("hidden"));
+    imageModal.addEventListener("click", (e) => {
+      if (e.target === imageModal) imageModal.classList.add("hidden");
+    });
+
+    async function loadHealth() {
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        const flags = [
+          data.engines.pix2text_mfd_onnx ? "MFD 1.5 ✓" : "MFD ✗",
+          data.engines.viesvtr_onnx ? "VieSVTR ✓" : "VieSVTR ✗",
+          data.engines.tesseract_best ? "Tesseract Best ✓" : "Tesseract ✗",
+          data.engines.pix2text_mfr_onnx ? "Pix2Text 1.5 ✓" : "Pix2Text ✗",
+          data.ai_assist_enabled ? `AI: ${data.ai_assist_provider}` : "AI: Cổng chờ",
+        ];
+        healthBadge.textContent = `CPU (${data.cpu_threads} luồng) · ${flags.join(" · ")}`;
+        healthBadge.className = "text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium";
+      } catch {
+        healthBadge.textContent = "Không kết nối được /api/health";
+        healthBadge.className = "text-xs px-3 py-1.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-medium";
+      }
+    }
+
+    async function handleFileSelect(file) {
+      if (!file) return;
+      clearError();
+      selectedFile = file;
+      dropzoneText.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+      openBtn.disabled = true;
+      inspectText.textContent = "Đang kiểm tra tệp...";
+
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const res = await fetch("/api/inspect", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Không đọc được tệp.");
+        const isPdf = data.file_type === "pdf";
+        pagesInput.disabled = !isPdf;
+        pagesInput.value = data.suggested_pages || "1";
+        inspectText.textContent = isPdf
+          ? `PDF ${data.total_pages} trang (${data.width}×${data.height} pt) · Gợi ý mở: ${data.suggested_pages}`
+          : `Ảnh ${data.width}×${data.height} px · Sẵn sàng mở`;
+        openBtn.disabled = false;
+      } catch (err) {
+        inspectText.textContent = "Lỗi đọc tệp.";
+        showError(err.message);
+      }
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files?.[0]) handleFileSelect(e.target.files[0]);
+    });
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("border-indigo-500", "bg-indigo-50/40");
+    });
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("border-indigo-500", "bg-indigo-50/40");
+    });
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("border-indigo-500", "bg-indigo-50/40");
+      if (e.dataTransfer.files?.[0]) handleFileSelect(e.dataTransfer.files[0]);
+    });
+
+    function getCurrentPageObj() {
+      if (!sessionData) return null;
+      return sessionData.pages.find((p) => p.page_number === activePageNo) || sessionData.pages[0];
+    }
+
+    function renderActivePageImage() {
+      const p = getCurrentPageObj();
+      if (!p) return;
+      const showOverlay = toggleLayoutOverlay.checked && p.layout_image_url;
+      activePageImg.src = showOverlay ? p.layout_image_url : p.display_image_url;
+      toggleLayoutOverlay.disabled = !p.layout_image_url;
+    }
+
+    function renderPageTabs() {
+      if (!sessionData) return;
+      pageTabs.innerHTML = "";
+      for (const p of sessionData.pages) {
+        const btn = document.createElement("button");
+        btn.textContent = `Trang ${p.page_number}`;
+        btn.className = p.page_number === activePageNo
+          ? "px-2.5 py-1 rounded-md bg-indigo-600 text-white text-xs font-semibold"
+          : "px-2.5 py-1 rounded-md bg-white border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-100";
+        btn.addEventListener("click", () => {
+          activePageNo = p.page_number;
+          renderPageTabs();
+          renderActivePageImage();
+        });
+        pageTabs.appendChild(btn);
+      }
+    }
+
+    function renderFiguresTray() {
+      if (!sessionData) return;
+      const figs = sessionData.figures || [];
+      figuresTitle.textContent = `Khay hình đã cắt từ 300 DPI (${figs.length})`;
+      figuresTray.innerHTML = "";
+      if (figs.length === 0) {
+        figuresTray.innerHTML = `<div class="col-span-full text-xs text-slate-400 italic">Chưa có hình cắt nào. Chọn chế độ "Cắt hình (300 DPI)" rồi kéo chuột trên trang để cắt.</div>`;
+        return;
+      }
+      for (const fig of figs) {
+        const card = document.createElement("div");
+        card.className = "border border-slate-200 rounded-lg p-1.5 bg-slate-50 flex flex-col gap-1";
+        card.innerHTML = `
+          <img src="${fig.url}" alt="${fig.filename}" class="w-full h-20 object-contain bg-white rounded cursor-zoom-in border border-slate-100" />
+          <div class="text-[11px] text-slate-600 truncate">Hình ${fig.index} (${fig.width}×${fig.height})</div>
+          <button class="insert-fig-btn px-2 py-1 rounded bg-white border border-slate-300 text-[11px] font-medium hover:bg-indigo-50">
+            Chèn vào con trỏ
+          </button>
+        `;
+        card.querySelector("img").addEventListener("click", () => openModal(fig.url));
+        card.querySelector(".insert-fig-btn").addEventListener("click", () => {
+          insertAtCursor(`\n![Hình ${fig.index}](${fig.url})\n`);
+        });
+        figuresTray.appendChild(card);
+      }
+    }
+
+    function insertAtCursor(snippet) {
+      if (!snippet) return;
+      const start = mdEditor.selectionStart ?? mdEditor.value.length;
+      const end = mdEditor.selectionEnd ?? mdEditor.value.length;
+      const before = mdEditor.value.slice(0, start);
+      const after = mdEditor.value.slice(end);
+      const needsLead = before && !before.endsWith("\n") && !snippet.startsWith("\n") ? "\n" : "";
+      const needsTrail = after && !after.startsWith("\n") && !snippet.endsWith("\n") ? "\n" : "";
+      const textToInsert = needsLead + snippet + needsTrail;
+      mdEditor.value = before + textToInsert + after;
+      const nextPos = start + textToInsert.length;
+      mdEditor.focus();
+      mdEditor.setSelectionRange(nextPos, nextPos);
+      schedulePreview();
+    }
+
+    function renderKatexInto(rawMd, targetEl) {
+      const tokens = [];
+      let protectedMd = rawMd || "";
+      const patterns = [
+        /\$\$[\s\S]+?\$\$/g,
+        /\\\[[\s\S]+?\\\]/g,
+        /\\\([\s\S]+?\\\)/g,
+        /(?<!\\)\$(?:\\.|[^$\n])+?\$/g,
+      ];
+      for (const re of patterns) {
+        protectedMd = protectedMd.replace(re, (m) => {
+          const key = `@@MATH_TOKEN_${tokens.length}@@`;
+          tokens.push(m);
+          return key;
+        });
+      }
+      let html = window.marked ? window.marked.parse(protectedMd) : protectedMd;
+      tokens.forEach((expr, idx) => {
+        html = html.replace(`@@MATH_TOKEN_${idx}@@`, () => expr);
+      });
+      targetEl.innerHTML = html;
+
+      if (window.renderMathInElement) {
+        window.renderMathInElement(targetEl, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "\\[", right: "\\]", display: true },
+            { left: "$", right: "$", display: false },
+            { left: "\\(", right: "\\)", display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+    }
+
+    function renderPreviewNow() {
+      const rawMd = mdEditor.value || "";
+      if (!rawMd.trim()) {
+        previewBody.innerHTML = `<p class="text-slate-400 italic">Nội dung xem trước KaTeX sẽ hiển thị tại đây...</p>`;
+        return;
+      }
+      renderKatexInto(rawMd, previewBody);
+    }
+
+    function renderStructuredQuestions(questions) {
+      const list = questions || [];
+      questionsTabBtn.textContent = `📋 Câu hỏi đã tách (${list.length})`;
+      questionsPane.innerHTML = "";
+      if (list.length === 0) {
+        questionsPane.innerHTML = `<div class="text-xs text-slate-400 italic p-4 border border-slate-200 rounded-lg">Chưa tách được câu hỏi nào. Hãy bấm <b>✨ Xử lý &amp; Chuẩn hóa Data</b> sau khi OCR hoặc dán đề.</div>`;
+        return;
+      }
+      for (const q of list) {
+        const card = document.createElement("div");
+        card.className = "border border-slate-200 rounded-lg p-3.5 bg-white space-y-2.5";
+
+        const header = document.createElement("div");
+        header.className = "flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2";
+        const typeMap = { mcq: "Trắc nghiệm", true_false: "Đúng/Sai", short_answer: "Trả lời ngắn", essay: "Tự luận" };
+        let ansBadgeHtml = "";
+        if (q.answer_key !== null && q.answer_key !== undefined) {
+          let ansText = "";
+          if (typeof q.answer_key === "object") {
+            ansText = Object.entries(q.answer_key).map(([k, v]) => `${k}:${v ? "Đ" : "S"}`).join(" ");
+          } else {
+            ansText = String(q.answer_key);
+          }
+          ansBadgeHtml = `<span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">Đáp án: ${ansText}</span>`;
+        }
+        header.innerHTML = `
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-xs font-bold">Đề ${q.exam_index || 1} · PHẦN ${q.part_label} · Câu ${q.question_number}</span>
+            <span class="text-[11px] text-slate-500">${typeMap[q.question_type] || q.question_type}</span>
+            ${ansBadgeHtml}
+          </div>
+          <span class="text-[11px] font-medium ${q.warnings.length ? "text-amber-700" : "text-emerald-700"}">
+            ${q.warnings.length ? `⚠ ${q.warnings.length} cảnh báo` : "✓ Sạch"}
+          </span>
+        `;
+        card.appendChild(header);
+
+        if (q.warnings.length > 0) {
+          const warnBox = document.createElement("div");
+          warnBox.className = "space-y-1";
+          for (const w of q.warnings) {
+            const badge = document.createElement("div");
+            badge.className = "text-[11px] px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800";
+            badge.textContent = `⚠ ${w.message}`;
+            warnBox.appendChild(badge);
+          }
+          card.appendChild(warnBox);
+        }
+
+        const stemEl = document.createElement("div");
+        stemEl.className = "markdown-body text-sm text-slate-800";
+        renderKatexInto(q.stem_markdown || "", stemEl);
+        card.appendChild(stemEl);
+
+        const choices = q.options.length ? q.options : q.statements;
+        if (choices.length > 0) {
+          const grid = document.createElement("div");
+          grid.className = "grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1";
+          for (const c of choices) {
+            const item = document.createElement("div");
+            item.className = "text-xs px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 flex gap-1.5 items-baseline";
+            const label = document.createElement("span");
+            label.className = "font-bold text-slate-700 shrink-0";
+            label.textContent = q.options.length ? `${c.key}.` : `${c.key})`;
+            const body = document.createElement("div");
+            body.className = "markdown-body text-xs text-slate-800";
+            renderKatexInto(c.text || "", body);
+            item.appendChild(label);
+            item.appendChild(body);
+            grid.appendChild(item);
+          }
+          card.appendChild(grid);
+        }
+
+        if (q.solution_markdown && q.solution_markdown.trim()) {
+          const det = document.createElement("details");
+          det.className = "mt-1 border border-emerald-200 rounded-md bg-emerald-50/40 px-3 py-2";
+          const sum = document.createElement("summary");
+          sum.className = "text-xs font-semibold text-emerald-800 cursor-pointer";
+          sum.textContent = "Xem lời giải chi tiết";
+          const solBody = document.createElement("div");
+          solBody.className = "markdown-body text-xs text-slate-800 mt-2";
+          renderKatexInto(q.solution_markdown, solBody);
+          det.appendChild(sum);
+          det.appendChild(solBody);
+          card.appendChild(det);
+        }
+
+        questionsPane.appendChild(card);
+      }
+    }
+
+    function schedulePreview() {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(renderPreviewNow, 150);
+    }
+
+    mdEditor.addEventListener("input", schedulePreview);
+
+    openBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      clearError();
+      openBtn.disabled = true;
+      topStatus.textContent = "Đang render trang hiển thị...";
+      const form = new FormData();
+      form.append("file", selectedFile);
+      form.append("pages", pagesInput.value.trim());
+
+      try {
+        const res = await fetch("/api/sessions", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Không mở được tài liệu.");
+        sessionData = data;
+        activePageNo = data.loaded_pages[0] || 1;
+        mdEditor.value = data.markdown || "";
+        dlMdLink.href = data.markdown_download_url;
+        dlMdLink.download = `${data.session_id}_result.md`;
+        dlJsonLink.href = data.json_download_url;
+        dlJsonLink.download = `${data.session_id}_session.json`;
+        workbench.classList.remove("hidden");
+        renderPageTabs();
+        renderActivePageImage();
+        renderFiguresTray();
+        renderPreviewNow();
+        topStatus.textContent = `Đã mở ${data.pages.length}/${data.total_source_pages} trang trong ${data.elapsed_ms} ms`;
+      } catch (err) {
+        showError(err.message);
+        topStatus.textContent = "";
+      } finally {
+        openBtn.disabled = false;
+      }
+    });
+
+    toggleLayoutOverlay.addEventListener("change", renderActivePageImage);
+
+    document.querySelectorAll(".drag-mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        dragMode = btn.dataset.mode;
+        formulaDisplayWrap.classList.toggle("hidden", dragMode !== "ocr_formula");
+        document.querySelectorAll(".drag-mode-btn").forEach((b) => {
+          const active = b === btn;
+          const activeColor = dragMode === "crop_figure" ? "bg-amber-600" : "bg-indigo-600";
+          b.className = active
+            ? `drag-mode-btn px-2.5 py-1.5 rounded-md ${activeColor} text-white font-semibold`
+            : "drag-mode-btn px-2.5 py-1.5 rounded-md bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200";
+        });
+      });
+    });
+
+    document.querySelectorAll(".view-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.view;
+        editorPane.classList.toggle("hidden", mode === "preview" || mode === "questions");
+        previewPane.classList.toggle("hidden", mode === "edit" || mode === "questions");
+        questionsPane.classList.toggle("hidden", mode !== "questions");
+        previewPane.classList.toggle("max-h-[420px]", mode === "split");
+        previewPane.classList.toggle("max-h-[680px]", mode === "preview");
+        mdEditor.rows = mode === "edit" ? 26 : 14;
+        document.querySelectorAll(".view-tab").forEach((b) => {
+          b.className = b === btn
+            ? "view-tab px-2.5 py-1.5 rounded-md bg-indigo-600 text-white font-semibold"
+            : "view-tab px-2.5 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 font-semibold";
+        });
+      });
+    });
+
+    // Pointer-based drag selection on the page image
+    function getRelativePoint(clientX, clientY) {
+      const rect = activePageImg.getBoundingClientRect();
+      const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+      const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+      return { x, y, w: rect.width, h: rect.height };
+    }
+
+    canvasStage.addEventListener("pointerdown", (e) => {
+      if (!sessionData || e.button !== 0) return;
+      canvasStage.setPointerCapture(e.pointerId);
+      isDragging = true;
+      dragStart = getRelativePoint(e.clientX, e.clientY);
+      selectionBox.style.left = `${dragStart.x}px`;
+      selectionBox.style.top = `${dragStart.y}px`;
+      selectionBox.style.width = "0px";
+      selectionBox.style.height = "0px";
+      selectionBox.classList.remove("hidden");
+    });
+
+    canvasStage.addEventListener("pointermove", (e) => {
+      if (!isDragging || !dragStart) return;
+      const cur = getRelativePoint(e.clientX, e.clientY);
+      const left = Math.min(dragStart.x, cur.x);
+      const top = Math.min(dragStart.y, cur.y);
+      const width = Math.abs(cur.x - dragStart.x);
+      const height = Math.abs(cur.y - dragStart.y);
+      selectionBox.style.left = `${left}px`;
+      selectionBox.style.top = `${top}px`;
+      selectionBox.style.width = `${width}px`;
+      selectionBox.style.height = `${height}px`;
+    });
+
+    async function finalizeDrag(clientX, clientY) {
+      if (!isDragging || !dragStart) return;
+      isDragging = false;
+      const cur = getRelativePoint(clientX, clientY);
+      selectionBox.classList.add("hidden");
+
+      const left = Math.min(dragStart.x, cur.x);
+      const top = Math.min(dragStart.y, cur.y);
+      const right = Math.max(dragStart.x, cur.x);
+      const bottom = Math.max(dragStart.y, cur.y);
+      dragStart = null;
+
+      if ((right - left) < 10 || (bottom - top) < 10 || cur.w <= 0 || cur.h <= 0) {
+        return; // ignore accidental click
+      }
+
+      clearError();
+      editorStatus.textContent = "Đang xử lý vùng chọn...";
+      try {
+        const res = await fetch(
+          `/api/sessions/${sessionData.session_id}/pages/${activePageNo}/region`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: dragMode,
+              x1: left / cur.w,
+              y1: top / cur.h,
+              x2: right / cur.w,
+              y2: bottom / cur.h,
+              text_engine: textEngineSelect.value,
+              formula_display: formulaDisplayCheck.checked,
+            }),
+          }
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Lỗi xử lý vùng chọn.");
+
+        if (data.figure) {
+          sessionData.figures.push(data.figure);
+          renderFiguresTray();
+        }
+        if (data.markdown_snippet) {
+          insertAtCursor(data.markdown_snippet);
+        }
+        editorStatus.textContent = `Xong (${data.elapsed_ms} ms)`;
+      } catch (err) {
+        showError(err.message);
+        editorStatus.textContent = "";
+      }
+    }
+
+    canvasStage.addEventListener("pointerup", (e) => finalizeDrag(e.clientX, e.clientY));
+    canvasStage.addEventListener("pointercancel", () => {
+      isDragging = false;
+      dragStart = null;
+      selectionBox.classList.add("hidden");
+    });
+
+    async function runPostprocessNow(overrideMd = null) {
+      if (!sessionData) return;
+      clearError();
+      postprocessBtn.disabled = true;
+      editorStatus.textContent = "Đang chuẩn hóa & tách câu hỏi...";
+      try {
+        const res = await fetch(`/api/sessions/${sessionData.session_id}/postprocess`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            markdown: overrideMd !== null ? overrideMd : mdEditor.value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Chuẩn hóa thất bại.");
+
+        mdEditor.value = data.cleaned_markdown;
+        renderPreviewNow();
+        renderStructuredQuestions(data.questions || []);
+        dlQuestionsLink.href = data.questions_download_url;
+        dlQuestionsLink.download = `${sessionData.session_id}_questions.json`;
+        dlQuestionsLink.classList.remove("hidden");
+
+        if (data.changes_applied && data.changes_applied.length > 0) {
+          postprocessSummary.innerHTML = `<strong>Đã tự động xử lý:</strong> ${data.changes_applied.join(" · ")}`;
+          postprocessSummary.classList.remove("hidden");
+        } else {
+          postprocessSummary.classList.add("hidden");
+        }
+        editorStatus.textContent = `Đã chuẩn hóa (${(data.questions || []).length} câu hỏi)`;
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        postprocessBtn.disabled = false;
+      }
+    }
+
+    postprocessBtn.addEventListener("click", () => runPostprocessNow());
+
+    ocrPageBtn.addEventListener("click", async () => {
+      if (!sessionData) return;
+      clearError();
+      ocrPageBtn.disabled = true;
+      ocrAllPagesBtn.disabled = true;
+      editorStatus.textContent = `Đang OCR trang ${activePageNo} (${textEngineSelect.value})...`;
+      try {
+        const res = await fetch(
+          `/api/sessions/${sessionData.session_id}/pages/${activePageNo}/ocr`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              engine: textEngineSelect.value,
+              auto_postprocess: autoPostprocessCheck.checked,
+            }),
+          }
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "OCR cả trang thất bại.");
+
+        const pageObj = getCurrentPageObj();
+        if (pageObj) {
+          pageObj.layout_image_url = data.layout_image_url;
+          pageObj.blocks = data.blocks;
+          toggleLayoutOverlay.disabled = false;
+        }
+        insertAtCursor(`\n<!-- Trang ${activePageNo} (${data.engine}) -->\n${data.text}\n`);
+        await runPostprocessNow(mdEditor.value);
+        editorStatus.textContent = `OCR xong trang ${activePageNo} trong ${data.elapsed_ms} ms (${data.blocks.length} dòng)`;
+      } catch (err) {
+        showError(err.message);
+        editorStatus.textContent = "";
+      } finally {
+        ocrPageBtn.disabled = false;
+        ocrAllPagesBtn.disabled = false;
+      }
+    });
+
+    ocrAllPagesBtn.addEventListener("click", async () => {
+      if (!sessionData || !sessionData.pages.length) return;
+      clearError();
+      ocrPageBtn.disabled = true;
+      ocrAllPagesBtn.disabled = true;
+      const chunks = [];
+      let totalMs = 0;
+      try {
+        for (let i = 0; i < sessionData.pages.length; i++) {
+          const p = sessionData.pages[i];
+          editorStatus.textContent = `Đang OCR trang ${p.page_number} (${i + 1}/${sessionData.pages.length})...`;
+          const res = await fetch(
+            `/api/sessions/${sessionData.session_id}/pages/${p.page_number}/ocr`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                engine: textEngineSelect.value,
+                auto_postprocess: false,
+              }),
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || `OCR trang ${p.page_number} thất bại.`);
+          p.layout_image_url = data.layout_image_url;
+          p.blocks = data.blocks;
+          totalMs += data.elapsed_ms;
+          chunks.push(`<!-- Trang ${p.page_number} (${data.engine}) -->\n${data.text}`);
+        }
+        toggleLayoutOverlay.disabled = false;
+        mdEditor.value = chunks.join("\n\n");
+        if (autoPostprocessCheck.checked) {
+          await runPostprocessNow(mdEditor.value);
+        } else {
+          renderPreviewNow();
+        }
+        editorStatus.textContent = `OCR xong ${sessionData.pages.length} trang (${(totalMs / 1000).toFixed(1)}s)`;
+      } catch (err) {
+        showError(err.message);
+        editorStatus.textContent = "";
+      } finally {
+        ocrPageBtn.disabled = false;
+        ocrAllPagesBtn.disabled = false;
+      }
+    });
+
+    aiAssistBtn.addEventListener("click", () => {
+      editorStatus.textContent = "AI Assist đang ở chế độ chờ (sẽ tích hợp provider vào app/ai_assist.py sau).";
+    });
+
+    saveDraftBtn.addEventListener("click", async () => {
+      if (!sessionData) return;
+      clearError();
+      editorStatus.textContent = "Đang lưu nháp...";
+      try {
+        const res = await fetch(`/api/sessions/${sessionData.session_id}/markdown`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ markdown: mdEditor.value }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Lưu thất bại.");
+        editorStatus.textContent = `Đã lưu ${data.saved_bytes} bytes`;
+      } catch (err) {
+        showError(err.message);
+        editorStatus.textContent = "";
+      }
+    });
+
+    copyMdBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(mdEditor.value || "");
+      copyMdBtn.textContent = "Đã copy!";
+      setTimeout(() => (copyMdBtn.textContent = "Copy"), 1500);
+    });
+
+    loadHealth();
+  </script>
+</body>
+</html>

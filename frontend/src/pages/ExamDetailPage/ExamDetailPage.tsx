@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, FileDown, Plus, Save, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Copy, FileDown, Plus, Save, Shuffle, Trash2 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import {
   useBlueprints,
   useBrandingProfiles,
   useExam,
+  useExamDuplicates,
+  useSwapExamItem,
   useTaxonomyTree,
   useUpdateExam,
   useUpdateExamStructure,
 } from "../../api/hooks";
-import type { ExamItem, ExamSection, Question, QuestionType } from "../../api/types";
+import type { ExamItem, ExamSection, ExamVariantOut, ExportJob, Question, QuestionType } from "../../api/types";
 import { ExportModal } from "../../components/export/ExportModal";
 import {
   EXAM_STATUS_LABELS,
@@ -17,6 +19,7 @@ import {
   QUESTION_TYPE_LABELS,
 } from "../../utils/labels";
 import { ExamSectionItemRow } from "./ExamSectionItemRow";
+import { ExamVariantsPanel } from "./ExamVariantsPanel";
 import { QuestionPickerModal } from "./QuestionPickerModal";
 
 const PART_ROMAN = ["I", "II", "III", "IV", "V", "VI"];
@@ -31,6 +34,25 @@ export function ExamDetailPage() {
 
   const updateExam = useUpdateExam();
   const updateStructure = useUpdateExamStructure();
+  const swapItem = useSwapExamItem();
+  const [dupCheckEnabled, setDupCheckEnabled] = useState(false);
+  const { data: examDuplicates, refetch: refetchExamDups, isFetching: checkingDups } =
+    useExamDuplicates(id, dupCheckEnabled);
+
+  const [activeTab, setActiveTab] = useState<"structure" | "variants">("structure");
+  const [swappingItemId, setSwappingItemId] = useState<string | null>(null);
+  const [exportModalState, setExportModalState] = useState<{
+    open: boolean;
+    targetType: ExportJob["target_type"];
+    targetId: string;
+    targetTitle: string;
+    defaultFormat?: ExportJob["format"];
+  }>({
+    open: false,
+    targetType: "exam",
+    targetId: "",
+    targetTitle: "",
+  });
 
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
@@ -47,7 +69,6 @@ export function ExamDetailPage() {
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [showExport, setShowExport] = useState(false);
   const [pickerSectionIdx, setPickerSectionIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -247,15 +268,92 @@ export function ExamDetailPage() {
           <h2 className="mt-1 text-xl font-bold text-slate-900">{exam.title}</h2>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={checkingDups}
+            onClick={() => {
+              if (!dupCheckEnabled) {
+                setDupCheckEnabled(true);
+              } else {
+                void refetchExamDups();
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-medium text-orange-800 hover:bg-orange-100"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            {checkingDups ? "Đang kiểm tra..." : "Kiểm tra trùng câu trong đề"}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setExportModalState({
+                open: true,
+                targetType: "exam",
+                targetId: exam.id,
+                targetTitle: exam.title,
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            <FileDown className="h-4 w-4" />
+            Xuất đề
+          </button>
+        </div>
+      </div>
+
+      <div className="flex gap-2 border-b border-slate-200">
         <button
           type="button"
-          onClick={() => setShowExport(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          onClick={() => setActiveTab("structure")}
+          className={`border-b-2 px-4 py-2 text-sm font-semibold ${
+            activeTab === "structure"
+              ? "border-blue-600 text-blue-700"
+              : "border-transparent text-slate-600 hover:text-slate-900"
+          }`}
         >
-          <FileDown className="h-4 w-4" />
-          Xuất đề
+          Cấu trúc &amp; Câu hỏi
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("variants")}
+          className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-semibold ${
+            activeTab === "variants"
+              ? "border-blue-600 text-blue-700"
+              : "border-transparent text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <Shuffle className="h-4 w-4" />
+          Trộn mã đề (101, 102...)
         </button>
       </div>
+
+      {dupCheckEnabled && examDuplicates && (
+        <div
+          className={`rounded-lg border px-4 py-2.5 text-xs ${
+            examDuplicates.pairs.length > 0
+              ? "border-orange-300 bg-orange-50 text-orange-950"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          {examDuplicates.pairs.length === 0 ? (
+            <span>Không phát hiện cặp câu hỏi trùng lặp / gần giống trong đề thi này.</span>
+          ) : (
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 font-bold">
+                <AlertTriangle className="h-4 w-4 text-orange-600" />
+                Phát hiện {examDuplicates.pairs.length} cặp câu hỏi gần giống nhau trong đề:
+              </div>
+              {examDuplicates.pairs.map((pair, idx) => (
+                <div key={idx}>
+                  <strong>{pair.question_a_label}</strong> ↔ <strong>{pair.question_b_label}</strong> (
+                  {Math.round(pair.similarity * 100)}% - {pair.match_kind})
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {statusMsg && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
@@ -270,7 +368,31 @@ export function ExamDetailPage() {
         </div>
       )}
 
-      {/* Metadata Form */}
+      {activeTab === "variants" ? (
+        <ExamVariantsPanel
+          examId={exam.id}
+          examTitle={exam.title}
+          onExportVariant={(variant: ExamVariantOut) =>
+            setExportModalState({
+              open: true,
+              targetType: "variant",
+              targetId: variant.id,
+              targetTitle: `${exam.title} — Mã đề ${variant.variant_code}`,
+            })
+          }
+          onExportBundle={(defaultFormat: ExportJob["format"]) =>
+            setExportModalState({
+              open: true,
+              targetType: "exam_variants_bundle",
+              targetId: exam.id,
+              targetTitle: `${exam.title} (Trọn bộ mã đề)`,
+              defaultFormat,
+            })
+          }
+        />
+      ) : (
+        <>
+          {/* Metadata Form */}
       <form
         onSubmit={handleSaveMeta}
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
@@ -541,6 +663,31 @@ export function ExamDetailPage() {
                       onMoveUp={() => moveSectionItem(sIdx, iIdx, -1)}
                       onMoveDown={() => moveSectionItem(sIdx, iIdx, 1)}
                       onRemove={() => removeSectionItem(sIdx, iIdx)}
+                      isSwapping={Boolean(item.id && swappingItemId === item.id)}
+                      onSwap={
+                        item.id
+                          ? async () => {
+                              setErrorMsg(null);
+                              setStatusMsg(null);
+                              setSwappingItemId(item.id ?? null);
+                              try {
+                                await swapItem.mutateAsync({
+                                  examId: exam.id,
+                                  itemId: item.id!,
+                                });
+                                setStatusMsg("Đã hoán đổi câu hỏi trong phần.");
+                              } catch (err) {
+                                setErrorMsg(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Không tìm thấy câu hỏi thay thế phù hợp.",
+                                );
+                              } finally {
+                                setSwappingItemId(null);
+                              }
+                            }
+                          : undefined
+                      }
                       onChange={(patch) => updateSectionItem(sIdx, iIdx, patch)}
                     />
                   ))}
@@ -571,14 +718,17 @@ export function ExamDetailPage() {
           onClose={() => setPickerSectionIdx(null)}
         />
       )}
+        </>
+      )}
 
       <ExportModal
-        open={showExport}
-        targetType="exam"
-        targetId={exam.id}
-        targetTitle={exam.title}
+        open={exportModalState.open}
+        targetType={exportModalState.targetType}
+        targetId={exportModalState.targetId || exam.id}
+        targetTitle={exportModalState.targetTitle || exam.title}
         defaultBrandingId={brandingId || exam.branding_profile_id}
-        onClose={() => setShowExport(false)}
+        defaultFormat={exportModalState.defaultFormat}
+        onClose={() => setExportModalState((prev) => ({ ...prev, open: false }))}
       />
     </div>
   );

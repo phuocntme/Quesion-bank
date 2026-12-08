@@ -1,27 +1,31 @@
 # Tiến độ bàn giao — Question Bank
 
-> Cập nhật: 2026-12-07 · Môi trường: Ubuntu host (Cách C) + `qbank-dev-pg` (`127.0.0.1:5432`) + `qbank-dev-tex` (`--network none`).
+> Cập nhật: 2026-12-08 · Môi trường: Ubuntu host (Cách C) + `qbank-dev-pg` (`127.0.0.1:5432`) + `qbank-dev-tex` (`--network none`) + `qbank-ocr-service` (`127.0.0.1:8090`).
 
 ## Done
-- **Phase 1 & Phase 2 (Core, DOCX Ingestion, Vector Figures, Publishing):** Đã hoàn thành đầy đủ, commit & push mốc `547c9bf` trên `origin/main` (Migration `0001_initial_core` + `0002_phase2_publishing` với `19` bảng DB).
-- **Tái cấu trúc Modular & Layered (Chặng 0 → Chặng 7 — [phase_refactor.md](phase_refactor.md)):**
-  - **Backend (Chặng 1–3):** Tạo `app/core/exceptions.py`, chuyển `fonts.py` & `toolchain.py` xuống `app/core/`, tách `app/services/common/{blocks,queries}.py`, chuyển 100% logic vào 16 module `app/services/*`, thay `app/api/` bằng 14 controller mỏng trong `app/routes/` + `deps.py` + `register_routes`, rút gọn `app/workers/{import_tasks,export_tasks}.py`, xóa `app/core/tasks.py` & `app/services/export/`.
-  - **Frontend (Chặng 4–5):** Tách `src/api/types.ts` → `src/api/types/{common,questions,figures,imports,publishing,index}.ts`, `src/api/hooks.ts` → 10 file theo miền + `index.ts`, chuyển `AccessGateModal.tsx` → `components/access/AccessGateModal.tsx`, tổ chức lại 11 trang thành `src/pages/<PageName>/` (tách subcomponent/helper cho 6 trang lớn).
-  - **Chặng 6 QA Audit & Kiểm chứng:** 0 bug còn tồn đọng; OpenAPI `/openapi.json` diff `0` dòng (`186360` B khớp 100%); AST check `113` module `0` chu trình & `0` vi phạm tầng; `ruff check` & `ruff format --check` (`135` files sạch); `pytest backend/tests -v` **`51 passed`**; Frontend `tsc -b --noEmit` (`0`), `eslint` (`0`), `vitest run` **`5 files / 15 tests passed`**, `vite build` (`1709` modules); Live HTTP/SSE E2E smoke test pass toàn bộ & đã dọn sạch dữ liệu tạm.
-  - **Chặng 7 Tài liệu hóa:** Xuất bản [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md), cập nhật [GEMINI.md](../GEMINI.md) (lệnh Cách C, quy trình thêm/xóa/sửa, quy trình Git) và `docs/PROGRESS.md`.
-
-## In Progress / Left Off
-- **Git commit & push đợt tái cấu trúc + tài liệu:** Các thay đổi refactor Backend/Frontend và 3 tài liệu (`ARCHITECTURE_MAP.md`, `GEMINI.md`, `PROGRESS.md`) chưa được commit lên `origin/main` (chờ user `phuoc` commit sau khi nghiệm thu).
-- **`.env` (gốc repo):** Cần xác nhận đủ 5 biến Cách C (`TEX_EXECUTION_MODE=docker_exec`, `TEX_DOCKER_CONTAINER=qbank-dev-tex`, `RSVG_CONVERT_BIN=rsvg-convert`, `TEX_TIKZ_TIMEOUT_SEC=30`, `TEX_PDF_TIMEOUT_SEC=120`).
-- **Đóng gói full `docker compose up -d --build`:** Tạm hoãn đến khi hoàn tất nghiệm thu trên host.
+- **Phase 1 & Phase 2 (Core, DOCX Ingestion, Vector Figures, Publishing):** Migration `0001_initial_core` + `0002_phase2_publishing` (`19` bảng DB), DOCX ingestion 2 luồng, đồ họa BBT/2D/TikZ, và xuất PDF/TEX/DOCX/XLSX/CSV.
+- **Tái cấu trúc Modular & Layered (Chặng 0 → Chặng 7 — [phase_refactor.md](phase_refactor.md)):** Kiến trúc 3 tầng 1 chiều (`core/db/models/schemas` ← `services` ← `routes/workers`, Frontend `pages/` độc lập 0 import chéo).
+- **Tích hợp OCR Service (PDF Scan & Ảnh Đề Toán 300-DPI):**
+  - `docker-compose.yml`: Bổ sung `ocr-service` (CPU threads + Pix2Text/VieSVTR/Tesseract/RapidOCR + 300-DPI cropper, internal network).
+  - Backend: `app/schemas/ocr.py`, `app/services/ocr/{service.py,markdown_importer.py}`, `app/routes/ocr.py` (`/api/ocr/*` + `commit-import` tạo `ImportJob` `mode="ocr_markdown"` kèm ảnh khử trùng lặp SHA-256).
+  - Frontend: `pages/OcrWorkbenchPage/` (`OcrWorkbenchPage.tsx`, `RegionCropCanvas.tsx` kéo chọn vùng cắt hình 300-DPI / OCR công thức / OCR văn bản + Markdown/KaTeX preview + CTA Staging Review), tích hợp liên kết trực tiếp từ `ImportUploadPage`.
+- **Phase 3 (Blueprints CRUD, Matrix Auto-Generator, Shuffler Multi-Variant, Near-Duplicate Detection):**
+  - Migration `0003_phase3_phase4_core` (`exam_variants`, `question_templates`, `ai_provider_configs`, `questions.{source_template_id, embedding_json}`, `import_items.duplicate_candidates_json`; tổng **`22` bảng DB**).
+  - Backend: `app/services/dedup/service.py` + `routes/dedup.py` (Tier 1 offline `pg_trgm` + normalized LaTeX `#NUM` shingle + Tier 2 cosine embedding), `routes/blueprints.py` CRUD (bảo vệ `is_system=True`), `services/exams/{generator.py, shuffler.py}` (sinh theo ma trận có báo cáo `deficits`, hoán đổi 1-click, trộn nhiều mã đề `101..104` tôn trọng khóa vị trí/khóa đảo ý), và xuất `bundle_zip` qua `services/exports/runner.py`.
+  - Frontend: `pages/BlueprintsPage/`, nâng cấp `ExamsPage` (`MatrixGeneratorModal.tsx`), `ExamDetailPage` (`ExamVariantsPanel.tsx`, nút 1-click Đổi câu, kiểm tra trùng câu trong đề), `ExportModal` hỗ trợ `variant` & `exam_variants_bundle` (`bundle_zip`), `ImportStagingPage` hiển thị cảnh báo nghi trùng lặp.
+- **Phase 4 (Declarative SymPy Template Engine & BYOK Multi-Provider AI):**
+  - Backend: `app/services/templates/{sandbox.py, service.py}` + `routes/templates.py` (Sandbox `python -I` subprocess + AST whitelist chặt chẽ, thư viện thống kê ghép nhóm `grouped_mean`/`grouped_variance`/`grouped_std`/`grouped_quartile`/`grouped_iqr` + hình học Oxyz + `round_vn`/`to_latex`); `app/services/ai/{providers.py, service.py}` + `routes/ai.py` (adapter Gemini, OpenAI, Anthropic, OpenAI-compatible/Ollama, mã hóa khóa Fernet & mask, tắt AI chạy đủ tính năng lõi, 5 luồng AI xuất câu hỏi `draft` có QA validation + tạo vector embedding).
+  - Frontend: `pages/TemplatesPage/` (kèm 2 mẫu khởi tạo 1-click Thống kê ghép nhóm & Oxyz, chạy thử Sandbox KaTeX, sinh hàng loạt vào kho), `pages/AiSettingsPage/`, nâng cấp `ImportStagingPage` (AI gợi ý gắn nhãn) & `QuestionEditorPage` (Kiểm tra trùng lặp, AI tự giải, AI sinh biến thể, AI tạo nháp Template).
+- **QA Audit, Kiểm thử & Live Smoke Test (2026-12-08):**
+  - Backend: `ruff check` (`0` lỗi), `ruff format --check` (`163` files sạch), AST DAG check (`137` files: `0` vi phạm tầng, `0` chu trình), `pytest backend/tests -v`: **`64 passed`** (gồm `test_ocr_integration.py` 4/4, `test_phase3_engine.py` 2/2, `test_sympy_sandbox.py` 5/5, `test_ai_providers_and_pipelines.py` 2/2 + 51 test nền).
+  - Frontend: `pnpm exec tsc -b --noEmit` (`0` lỗi), `pnpm lint` (`0` lỗi), `pnpm vitest run`: **`8 files / 24 passed`**, `pnpm build` (`1726` modules sạch), kiểm tra `0` cross-page import.
+  - Live HTTP E2E Smoke Test (`uvicorn :8019` nối `qbank-dev-pg` + `qbank-ocr-service :8090`): pass `GET /api/health`, `GET /api/ocr/health` (`available: true`), `GET /api/blueprints`, `POST /api/dedup/check`, `POST /api/templates/preview-draft` (SymPy), `GET /api/ai/status`.
 
 ## Decisions & Gotchas
-- **Frontend CLI (`pnpm` 9.15.9 & `tsconfig`):** **Không** chạy `pnpm -C frontend vitest run` hoặc `pnpm --dir frontend vitest run` (gây `ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL`); chạy `cd frontend && pnpm vitest run` và luôn dùng `pnpm exec tsc -b --noEmit` (thay cho `tsc --noEmit`).
-- **Backend CLI & Thứ tự Route:** Dùng `backend/.venv/bin/{uvicorn,alembic,ruff,pytest}`. Trong `app/routes/`, mọi route tĩnh (`/vector`, `/tikz/*`, `/from-import/{id}`, `/toolchain-status`) phải đứng trước `/{id}`, và giữ đúng thứ tự `register_routes`.
-- **Database Schema:** `Base.metadata.tables` có **`19` bảng** (không sửa migration đã phát hành `0001`/`0002`). `test_integration_api.py` có thể để lại dữ liệu test dev trong `qbank-dev-pg`.
-- **Git Ownership:** Repo thuộc user `phuoc`; **tuyệt đối không** `git commit` bằng `root` (tránh `dubious ownership` và lệch quyền `.git/objects`). Sandbox agent thiếu `/usr/bin/bash` (chú ý khi chạy lệnh tự động).
+- **Frontend CLI (`pnpm` 9.15.9 & `tsconfig`):** Luôn chạy `cd frontend && pnpm vitest run` (không dùng `pnpm -C`/`pnpm --dir`) và `pnpm exec tsc -b --noEmit`.
+- **Database Schema (`0003_phase3_phase4_core`):** Hệ thống hiện có **`22` bảng**; không chỉnh sửa các migration đã phát hành (`0001`, `0002`, `0003`).
+- **Git Ownership:** Mã nguồn thuộc user `phuoc`; **tuyệt đối không** `git commit` bằng `root`.
 
-## Next Session Top 3 Tasks
-1. **Commit & push mốc tái cấu trúc:** Đăng nhập user `phuoc`, chạy pre-commit checklist trong [GEMINI.md](../GEMINI.md), rồi `git add -A && git commit && git push origin main`.
-2. **Kiểm tra UI thực tế trên Cách C:** Khởi chạy `uvicorn` (`:8000`) + `cd frontend && pnpm dev` (`:5173`), kiểm tra trực quan Import DOCX, BBT/2D/TikZ, `from-import`, và xuất PDF/DOCX/CSV/XLSX.
-3. **Lập `docs/PHASE3_PLAN.md` & triển khai Giai đoạn 3:** Sinh đề tự động theo ma trận `ExamBlueprint`, trộn nhiều mã đề `exam_variants` (seed tái lập + khóa vị trí), và phát hiện gần-trùng offline (`pg_trgm` + LaTeX shingle).
+## Next Step (Cho User / Production)
+1. Chuyển sang user `phuoc`, kiểm tra `git status` và commit + push mốc hoàn thành Phase 1–4 & tích hợp OCR lên `origin/main`.
+2. Trên môi trường production có Docker Compose đầy đủ, chạy `docker compose up -d --build` (đã cấu hình sẵn cả `ocr-service`).

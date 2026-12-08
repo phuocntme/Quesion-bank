@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, Edit2, FileDown, FileText, Plus, Search, Trash2, X } from "lucide-react";
+import { AlertCircle, Edit2, FileDown, FileText, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   useBlueprints,
@@ -11,6 +11,7 @@ import {
 import type { Exam } from "../../api/types";
 import { ExportModal } from "../../components/export/ExportModal";
 import { EXAM_STATUS_LABELS } from "../../utils/labels";
+import { MatrixGeneratorModal } from "./MatrixGeneratorModal";
 
 export function ExamsPage() {
   const navigate = useNavigate();
@@ -24,6 +25,7 @@ export function ExamsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showMatrixGen, setShowMatrixGen] = useState(false);
   const [exportTarget, setExportTarget] = useState<Exam | null>(null);
 
   const [title, setTitle] = useState("");
@@ -108,14 +110,24 @@ export function ExamsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-        >
-          <Plus className="h-4 w-4" />
-          Tạo đề thi mới
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowMatrixGen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
+          >
+            <Sparkles className="h-4 w-4" />
+            Sinh đề theo ma trận
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            Tạo đề thi mới
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
@@ -389,6 +401,15 @@ export function ExamsPage() {
           </form>
         </div>
       )}
+
+      <MatrixGeneratorModal
+        open={showMatrixGen}
+        onClose={() => setShowMatrixGen(false)}
+        onOpenExam={(examId) => {
+          setShowMatrixGen(false);
+          navigate(`/exams/${examId}`);
+        }}
+      />
 
       <ExportModal
         open={Boolean(exportTarget)}

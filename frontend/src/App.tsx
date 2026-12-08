@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AccessGateModal } from "./components/access/AccessGateModal";
 import { AppLayout } from "./components/layout/AppLayout";
+import { AiSettingsPage } from "./pages/AiSettingsPage";
+import { BlueprintsPage } from "./pages/BlueprintsPage";
 import { BrandingPage } from "./pages/BrandingPage";
 import { CollectionDetailPage } from "./pages/CollectionDetailPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
@@ -10,9 +12,11 @@ import { ExamsPage } from "./pages/ExamsPage";
 import { ExportsPage } from "./pages/ExportsPage";
 import { ImportStagingPage } from "./pages/ImportStagingPage";
 import { ImportUploadPage } from "./pages/ImportUploadPage";
+import { OcrWorkbenchPage } from "./pages/OcrWorkbenchPage";
 import { QuestionEditorPage } from "./pages/QuestionEditorPage";
 import { QuestionsPage } from "./pages/QuestionsPage";
 import { TaxonomyPage } from "./pages/TaxonomyPage";
+import { TemplatesPage } from "./pages/TemplatesPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,13 +40,17 @@ export function App() {
             <Route path="/questions/:id/edit" element={<QuestionEditorPage />} />
             <Route path="/imports" element={<ImportUploadPage />} />
             <Route path="/imports/:jobId" element={<ImportStagingPage />} />
+            <Route path="/ocr" element={<OcrWorkbenchPage />} />
             <Route path="/taxonomy" element={<TaxonomyPage />} />
+            <Route path="/blueprints" element={<BlueprintsPage />} />
+            <Route path="/templates" element={<TemplatesPage />} />
             <Route path="/exams" element={<ExamsPage />} />
             <Route path="/exams/:id" element={<ExamDetailPage />} />
             <Route path="/collections" element={<CollectionsPage />} />
             <Route path="/collections/:id" element={<CollectionDetailPage />} />
             <Route path="/branding" element={<BrandingPage />} />
             <Route path="/exports" element={<ExportsPage />} />
+            <Route path="/settings/ai" element={<AiSettingsPage />} />
             <Route path="*" element={<Navigate to="/questions" replace />} />
           </Route>
         </Routes>

@@ -1,10 +1,11 @@
 import type { QAWarning } from "./common";
+import type { DuplicateCandidateOut } from "./dedup";
 import type { CognitiveLevel, ContentBlock, QuestionType } from "./questions";
 
 export interface ImportJob {
   id: string;
   job_record_id: string;
-  mode: "combined" | "split_pair";
+  mode: "combined" | "split_pair" | "ocr_markdown";
   validation_profile_code: string;
   exam_filename: string;
   solution_filename: string | null;
@@ -34,6 +35,7 @@ export interface ImportItem {
   source_label: string | null;
   match_status: string;
   warnings_json: QAWarning[];
+  duplicate_candidates_json?: DuplicateCandidateOut[] | null;
   taxonomy_node_ids: string[];
   tag_names: string[];
   status: "pending" | "approved" | "rejected";

@@ -19,6 +19,7 @@ from app.core.storage import StorageBackend
 from app.core.toolchain import ToolchainRunner
 from app.models.collection import ExamCollection
 from app.models.exam import Exam
+from app.models.exam_variant import ExamVariant
 from app.models.export_job import ExportJob
 from app.models.job_record import JobRecord
 from app.schemas.exports import ExportCreate, ExportLogOut
@@ -49,11 +50,26 @@ async def start_export(
     *,
     owner_id: uuid.UUID = DEFAULT_OWNER_ID,
 ) -> ExportJob:
-    """Validate target exam/collection, queue ExportJob + JobRecord, and launch worker."""
+    """Validate target exam/variant/collection, queue ExportJob + JobRecord, and launch worker."""
     if payload.target_type == "exam":
         target = await db.get(Exam, payload.target_id)
         if target is None:
             raise NotFoundError("Không tìm thấy đề thi để xuất.")
+    elif payload.target_type == "variant":
+        target = await db.get(ExamVariant, payload.target_id)
+        if target is None:
+            raise NotFoundError("Không tìm thấy mã đề để xuất.")
+    elif payload.target_type == "exam_variants_bundle":
+        if payload.format != "bundle_zip":
+            raise BadRequestError("Xuất gộp nhiều mã đề yêu cầu định dạng 'bundle_zip'.")
+        target = await db.get(Exam, payload.target_id)
+        if target is None:
+            raise NotFoundError("Không tìm thấy đề thi để xuất gộp mã đề.")
+        v_res = await db.execute(
+            select(ExamVariant.id).where(ExamVariant.exam_id == payload.target_id).limit(1)
+        )
+        if v_res.first() is None:
+            raise BadRequestError("Đề thi chưa có mã đề nào. Hãy trộn mã đề trước khi xuất gộp.")
     else:
         target = await db.get(ExamCollection, payload.target_id)
         if target is None:

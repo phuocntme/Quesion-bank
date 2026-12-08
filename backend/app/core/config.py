@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     tex_tikz_timeout_sec: int = 30
     tex_pdf_timeout_sec: int = 120
 
+    ocr_service_url: str = "http://127.0.0.1:8090"
+    ocr_timeout_sec: int = 180
+    sympy_sandbox_timeout_sec: int = 3
+    ai_request_timeout_sec: int = 60
+
     @model_validator(mode="after")
     def validate_security_settings(self) -> Settings:
         if self.app_access_key and not self.app_secret_key.strip():

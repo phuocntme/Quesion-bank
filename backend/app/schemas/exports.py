@@ -8,8 +8,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ExportTargetType = Literal["exam", "collection"]
-ExportFormat = Literal["pdf", "tex_zip", "docx", "xlsx", "csv"]
+ExportTargetType = Literal["exam", "variant", "collection", "exam_variants_bundle"]
+ExportFormat = Literal["pdf", "tex_zip", "docx", "xlsx", "csv", "bundle_zip"]
 ExportMode = Literal["exam_only", "answer_key", "full_solution"]
 
 

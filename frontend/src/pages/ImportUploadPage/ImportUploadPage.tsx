@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, FileUp, Loader2, XCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileUp, Loader2, ScanText, XCircle } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useBlueprints, useImportJobs, useJobRecord, useStartDocxImport } from "../../api/hooks";
 import type { JobRecord } from "../../api/types";
@@ -116,6 +116,27 @@ export function ImportUploadPage() {
         <p className="text-sm text-slate-500">
           Chuyển đổi tự động công thức OMML sang LaTeX, khử trùng lặp ảnh và đối chiếu đáp án/lời giải qua Staging Review.
         </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+        <div className="flex items-center gap-3">
+          <ScanText className="h-5 w-5 shrink-0 text-blue-600" />
+          <div className="text-sm">
+            <div className="font-semibold text-slate-900">
+              Có file PDF scan hoặc ảnh chụp đề thi?
+            </div>
+            <div className="text-xs text-slate-600">
+              Dùng OCR Workbench (300-DPI Cropper + VieSVTR/Math) để trích xuất và chuyển thẳng sang Staging Review.
+            </div>
+          </div>
+        </div>
+        <Link
+          to="/ocr"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+        >
+          Mở OCR PDF / Ảnh
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
       </div>
 
       <form
@@ -291,7 +312,11 @@ export function ImportUploadPage() {
                       )}
                     </td>
                     <td className="py-2.5 pr-4 text-slate-600">
-                      {job.mode === "split_pair" ? "2 file" : "1 file gộp"}
+                      {job.mode === "split_pair"
+                        ? "2 file"
+                        : job.mode === "ocr_markdown"
+                          ? "OCR Markdown"
+                          : "1 file gộp"}
                     </td>
                     <td className="py-2.5 pr-4">
                       <span className="font-semibold">{job.total_items}</span> /{" "}

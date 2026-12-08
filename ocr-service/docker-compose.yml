@@ -1,0 +1,35 @@
+services:
+  ocr-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: qbank-ocr-service
+    init: true
+    restart: unless-stopped
+    cpus: 2.0
+    mem_limit: 1536m
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ocr_runs:/app/runs
+      - ocr_cache:/root/.cache
+    environment:
+      OCR_CPU_THREADS: "2"
+      OCR_DISPLAY_DPI: "150"
+      OCR_CROP_DPI: "300"
+      OCR_MAX_PAGES: "120"
+      OCR_RUNS_DIR: "/app/runs"
+      OCR_MODELS_DIR: "/root/.cache/ocr_models"
+      OCR_AI_ASSIST_PROVIDER: "disabled"
+      OMP_NUM_THREADS: "2"
+      ORT_INTRA_OP_NUM_THREADS: "2"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  ocr_runs:
+  ocr_cache:

@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, BookCopy, Check, CheckCheck, Edit3, X } from "lucide-react";
+import { AlertTriangle, BookCopy, Check, CheckCheck, Copy, Edit3, Sparkles, X } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import {
+  useAiStatus,
+  useAiSuggestTags,
   useApproveCleanItems,
   useApproveImportItem,
   useCreateExamsFromImport,
@@ -50,8 +52,35 @@ export function ImportStagingPage() {
   const approveClean = useApproveCleanItems(jobId ?? "");
   const updateItem = useUpdateImportItem(jobId ?? "");
   const createExamsFromImport = useCreateExamsFromImport();
+  const { data: aiStatus } = useAiStatus();
+  const suggestTags = useAiSuggestTags();
 
   const [editing, setEditing] = useState<ImportItem | null>(null);
+  const [aiBusyItemId, setAiBusyItemId] = useState<string | null>(null);
+
+  async function handleAiSuggestTags(item: ImportItem) {
+    setErrorMsg(null);
+    setBannerMsg(null);
+    setAiBusyItemId(item.id);
+    try {
+      const suggestion = await suggestTags.mutateAsync({ import_item_id: item.id });
+      await updateItem.mutateAsync({
+        itemId: item.id,
+        body: {
+          cognitive_level: suggestion.cognitive_level,
+          taxonomy_node_ids: suggestion.taxonomy_node_ids,
+          tag_names: suggestion.suggested_tags,
+        },
+      });
+      setBannerMsg(
+        `AI gợi ý gắn nhãn cho câu #${item.question_number}: ${suggestion.taxonomy_names.join(", ") || suggestion.cognitive_level}${suggestion.rationale ? ` (${suggestion.rationale})` : ""}`,
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "AI gợi ý gắn nhãn thất bại.");
+    } finally {
+      setAiBusyItemId(null);
+    }
+  }
 
   function openEditor(item: ImportItem) {
     setErrorMsg(null);
@@ -290,6 +319,22 @@ export function ImportStagingPage() {
                 </div>
 
                 <div className="flex items-center gap-1.5">
+                  {item.status === "pending" && (
+                    <button
+                      type="button"
+                      disabled={!aiStatus?.enabled || aiBusyItemId === item.id}
+                      onClick={() => void handleAiSuggestTags(item)}
+                      title={
+                        aiStatus?.enabled
+                          ? "AI tự động phân loại mức độ, chuyên đề và thẻ"
+                          : "Hãy bật 1 Provider trong Cấu hình AI để sử dụng"
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-45"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {aiBusyItemId === item.id ? "Đang gợi ý..." : "AI gắn nhãn"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openEditor(item)}
@@ -331,6 +376,29 @@ export function ImportStagingPage() {
                       <span>
                         <strong>[{w.code}]</strong> {w.message}
                       </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {item.duplicate_candidates_json && item.duplicate_candidates_json.length > 0 && (
+                <div className="mb-3 space-y-1 rounded-lg border border-orange-200 bg-orange-50 p-2.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-orange-900">
+                    <Copy className="h-3.5 w-3.5 text-orange-600" />
+                    Cảnh báo nghi trùng lặp với kho ({item.duplicate_candidates_json.length})
+                  </div>
+                  {item.duplicate_candidates_json.map((cand) => (
+                    <div key={cand.question_id} className="flex flex-wrap items-center gap-2 text-xs text-orange-900">
+                      <span className="rounded bg-orange-200 px-1.5 py-0.5 font-mono font-semibold">
+                        {Math.round(cand.similarity * 100)}%
+                      </span>
+                      <Link
+                        to={`/questions/${cand.question_id}/edit`}
+                        className="font-semibold text-blue-700 hover:underline"
+                      >
+                        {cand.code || cand.question_id.slice(0, 8)}
+                      </Link>
+                      <span className="truncate text-orange-800">{cand.stem_preview}</span>
                     </div>
                   ))}
                 </div>

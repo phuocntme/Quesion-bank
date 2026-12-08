@@ -66,6 +66,21 @@ export const EXPORT_FORMAT_LABELS: Record<string, string> = {
   docx: "Word (.docx OMML)",
   xlsx: "Bảng tính Excel (.xlsx)",
   csv: "CSV đáp án (.csv)",
+  bundle_zip: "Gói trọn bộ mã đề (.zip)",
+};
+
+export const AI_PROVIDER_LABELS: Record<string, string> = {
+  gemini: "Google Gemini",
+  openai: "OpenAI",
+  anthropic: "Anthropic Claude",
+  openai_compatible: "Ollama / OpenAI-Compatible",
+};
+
+export const OCR_ENGINE_LABELS: Record<string, string> = {
+  viesvtr_math: "VieSVTR + Công thức Toán (Khuyến nghị)",
+  viesvtr: "VieSVTR Văn bản Việt",
+  tesseract: "Tesseract (vie+eng)",
+  rapidocr: "RapidOCR (Nhanh)",
 };
 
 export const EXPORT_MODE_LABELS: Record<string, string> = {

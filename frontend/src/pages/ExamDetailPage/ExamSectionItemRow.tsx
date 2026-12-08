@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, RefreshCw, Trash2 } from "lucide-react";
 import { useQuestion } from "../../api/hooks";
 import type { ExamItem } from "../../api/types";
 import { QuestionCardBody } from "../../components/questions/QuestionCardView";
@@ -12,6 +12,8 @@ interface ExamSectionItemRowProps {
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
+  onSwap?: () => void;
+  isSwapping?: boolean;
   onChange: (patch: Partial<ExamItem>) => void;
 }
 
@@ -22,6 +24,8 @@ export function ExamSectionItemRow({
   onMoveUp,
   onMoveDown,
   onRemove,
+  onSwap,
+  isSwapping = false,
   onChange,
 }: ExamSectionItemRowProps) {
   const [expanded, setExpanded] = useState(false);
@@ -96,6 +100,19 @@ export function ExamSectionItemRow({
             {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             {expanded ? "Ẩn đề" : "Xem KaTeX"}
           </button>
+
+          {onSwap && item.id && (
+            <button
+              type="button"
+              disabled={isSwapping}
+              onClick={onSwap}
+              className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+              title="Hoán đổi nhanh bằng 1 câu hỏi khác cùng loại trong kho"
+            >
+              <RefreshCw className={`h-3 w-3 ${isSwapping ? "animate-spin" : ""}`} />
+              Đổi câu
+            </button>
+          )}
 
           <button
             type="button"

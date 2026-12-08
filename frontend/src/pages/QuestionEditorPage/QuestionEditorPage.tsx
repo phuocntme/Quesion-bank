@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Plus, Save, Trash2, X } from "lucide-react";
+import { AlertTriangle, Copy, Plus, Save, Sigma, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import {
   uploadAssetFile,
+  useAiDraftTemplate,
+  useAiGenerateVariant,
+  useAiSolveQuestion,
+  useAiStatus,
+  useCheckTextDuplicates,
   useCreateQuestion,
   useCreateTag,
+  useCreateTemplate,
   useCreateVectorAsset,
   useQuestion,
   useQuestionVersions,
@@ -18,6 +24,7 @@ import {
 import type {
   CognitiveLevel,
   ContentBlock,
+  DuplicateCandidateOut,
   EssaySubQuestion,
   FigureRefBlock,
   FunctionPlot2DSpec,
@@ -72,8 +79,16 @@ export function QuestionEditorPage() {
   const createTag = useCreateTag();
   const createVectorAsset = useCreateVectorAsset();
   const updateVectorAsset = useUpdateVectorAsset();
+  const checkDup = useCheckTextDuplicates();
+  const { data: aiStatus } = useAiStatus();
+  const aiSolve = useAiSolveQuestion();
+  const aiVariant = useAiGenerateVariant();
+  const aiDraftTpl = useAiDraftTemplate();
+  const createTemplate = useCreateTemplate();
 
   const [builderModal, setBuilderModal] = useState<BuilderModalState | null>(null);
+  const [dupCandidates, setDupCandidates] = useState<DuplicateCandidateOut[] | null>(null);
+  const [createdVariantId, setCreatedVariantId] = useState<string | null>(null);
 
   const [code, setCode] = useState("");
   const [questionType, setQuestionType] = useState<QuestionType>("mcq");
@@ -433,9 +448,80 @@ export function QuestionEditorPage() {
     );
   }
 
+  async function handleCheckDuplicates() {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    const stemText = getFirstRichText(stemBlocks).trim();
+    if (stemText.length < 3) {
+      setErrorMessage("Vui lòng nhập ít nhất 3 ký tự ở đề bài để kiểm tra trùng lặp.");
+      return;
+    }
+    try {
+      const res = await checkDup.mutateAsync({
+        text: stemText,
+        question_type: questionType,
+        exclude_question_id: id ?? null,
+      });
+      setDupCandidates(res.candidates);
+      if (res.candidates.length === 0) {
+        setStatusMessage("Không phát hiện câu hỏi trùng lặp hoặc gần giống trong kho.");
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Kiểm tra trùng lặp thất bại.");
+    }
+  }
+
+  async function handleAiSolve() {
+    if (!id) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const res = await aiSolve.mutateAsync({ question_id: id, apply_to_question: true });
+      setSolutionBlocks(
+        (res.solution_blocks as unknown as ContentBlock[]).length > 0
+          ? (res.solution_blocks as unknown as ContentBlock[])
+          : solutionBlocks,
+      );
+      setStatusMessage("AI đã tự giải và cập nhật lời giải / đáp án vào câu hỏi.");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "AI tự giải thất bại.");
+    }
+  }
+
+  async function handleAiVariant() {
+    if (!id) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setCreatedVariantId(null);
+    try {
+      const res = await aiVariant.mutateAsync({ question_id: id, save_to_bank: true });
+      if (res.question?.id) {
+        setCreatedVariantId(res.question.id);
+        setStatusMessage("AI đã sinh 1 biến thể mới (trạng thái draft) vào Kho câu hỏi.");
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "AI sinh biến thể thất bại.");
+    }
+  }
+
+  async function handleAiDraftTemplate() {
+    if (!id) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const drafted = await aiDraftTpl.mutateAsync({ question_id: id });
+      await createTemplate.mutateAsync(drafted.template);
+      setStatusMessage(
+        `AI đã tạo nháp template SymPy "${drafted.template.name}". Mở mục Template SymPy để chỉnh sửa và sinh hàng loạt.`,
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "AI tạo nháp template thất bại.");
+    }
+  }
+
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link to="/questions" className="text-xs font-medium text-blue-600 hover:underline">
             ← Quay lại Kho câu hỏi
@@ -444,11 +530,107 @@ export function QuestionEditorPage() {
             {isEdit ? "Chỉnh sửa câu hỏi" : "Tạo câu hỏi mới"}
           </h2>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={checkDup.isPending}
+            onClick={() => void handleCheckDuplicates()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-800 hover:bg-orange-100"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            {checkDup.isPending ? "Đang rà soát..." : "Kiểm tra trùng lặp"}
+          </button>
+
+          {isEdit && id && (
+            <>
+              <button
+                type="button"
+                disabled={!aiStatus?.enabled || aiSolve.isPending}
+                onClick={() => void handleAiSolve()}
+                title={
+                  aiStatus?.enabled
+                    ? "AI tự động giải & đề xuất lời giải"
+                    : "Bật Provider trong Cấu hình AI để dùng"
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-45"
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                {aiSolve.isPending ? "Đang giải..." : "AI tự giải"}
+              </button>
+              <button
+                type="button"
+                disabled={!aiStatus?.enabled || aiVariant.isPending}
+                onClick={() => void handleAiVariant()}
+                title={
+                  aiStatus?.enabled
+                    ? "AI sinh 1 câu biến thể mới (lưu draft)"
+                    : "Bật Provider trong Cấu hình AI để dùng"
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-45"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {aiVariant.isPending ? "Đang sinh..." : "AI sinh biến thể"}
+              </button>
+              <button
+                type="button"
+                disabled={!aiStatus?.enabled || aiDraftTpl.isPending || createTemplate.isPending}
+                onClick={() => void handleAiDraftTemplate()}
+                title={
+                  aiStatus?.enabled
+                    ? "AI chuyển câu hỏi thành Template SymPy tham số hóa"
+                    : "Bật Provider trong Cấu hình AI để dùng"
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-45"
+              >
+                <Sigma className="h-3.5 w-3.5" />
+                AI tạo Template
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {statusMessage && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-          {statusMessage}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+          <span>{statusMessage}</span>
+          {createdVariantId && (
+            <Link
+              to={`/questions/${createdVariantId}/edit`}
+              className="font-semibold text-blue-700 hover:underline"
+            >
+              Mở biến thể vừa tạo →
+            </Link>
+          )}
+        </div>
+      )}
+
+      {dupCandidates && dupCandidates.length > 0 && (
+        <div className="space-y-1.5 rounded-lg border border-orange-200 bg-orange-50 p-3">
+          <div className="flex items-center justify-between text-xs font-bold text-orange-900">
+            <span>Phát hiện {dupCandidates.length} câu hỏi tương tự trong kho</span>
+            <button
+              type="button"
+              onClick={() => setDupCandidates(null)}
+              className="text-orange-700 hover:underline"
+            >
+              Đóng
+            </button>
+          </div>
+          {dupCandidates.map((cand) => (
+            <div key={cand.question_id} className="flex flex-wrap items-center gap-2 text-xs text-orange-900">
+              <span className="rounded bg-orange-200 px-1.5 py-0.5 font-mono font-semibold">
+                {Math.round(cand.similarity * 100)}% ({cand.match_kind})
+              </span>
+              <Link
+                to={`/questions/${cand.question_id}/edit`}
+                className="font-semibold text-blue-700 hover:underline"
+              >
+                {cand.code || cand.question_id.slice(0, 8)}
+              </Link>
+              <span className="truncate">{cand.stem_preview}</span>
+            </div>
+          ))}
         </div>
       )}
 

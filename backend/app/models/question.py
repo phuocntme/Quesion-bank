@@ -35,6 +35,12 @@ class Question(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     default_points: Mapped[float | None] = mapped_column(Float, nullable=True)
     shuffle_options_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     source_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_template_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("question_templates.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     ai_generated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     owner_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -43,6 +49,7 @@ class Question(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     search_text: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    embedding_json: Mapped[list | None] = mapped_column(JSONB, nullable=True)
 
 
 class QuestionVersion(UUIDPrimaryKeyMixin, Base):

@@ -8,3 +8,7 @@ export * from "./branding";
 export * from "./exams";
 export * from "./collections";
 export * from "./exports";
+export * from "./ocr";
+export * from "./dedup";
+export * from "./templates";
+export * from "./ai";

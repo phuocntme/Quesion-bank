@@ -7,6 +7,10 @@ import {
   FolderTree,
   LogOut,
   Palette,
+  ScanText,
+  Sigma,
+  SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAccessStatus, useLogoutAccess } from "../../api/hooks";
@@ -14,11 +18,15 @@ import { useAccessStatus, useLogoutAccess } from "../../api/hooks";
 const navItems = [
   { to: "/questions", label: "Kho câu hỏi", icon: BookOpen },
   { to: "/imports", label: "Import DOCX", icon: FileUp },
+  { to: "/ocr", label: "OCR PDF / Ảnh", icon: ScanText },
   { to: "/taxonomy", label: "Cây phân loại", icon: FolderTree },
+  { to: "/blueprints", label: "Khung đề & Ma trận", icon: SlidersHorizontal },
+  { to: "/templates", label: "Template SymPy", icon: Sigma },
   { to: "/exams", label: "Đề thi", icon: FileText },
   { to: "/collections", label: "Tuyển tập", icon: BookCopy },
   { to: "/branding", label: "Thương hiệu", icon: Palette },
   { to: "/exports", label: "Xuất bản", icon: Download },
+  { to: "/settings/ai", label: "Cấu hình AI", icon: Sparkles },
 ];
 
 export function AppLayout() {

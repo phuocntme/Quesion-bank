@@ -64,6 +64,7 @@ class ImportItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     source_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
     match_status: Mapped[str] = mapped_column(String(32), default="matched", nullable=False)
     warnings_json: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    duplicate_candidates_json: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
     taxonomy_node_ids: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
     tag_names: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)

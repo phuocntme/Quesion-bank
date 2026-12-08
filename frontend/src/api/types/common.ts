@@ -35,6 +35,29 @@ export interface ExamBlueprint {
   scoring_policy_json: Record<string, unknown>;
   validation_profile_json: Record<string, unknown>;
   is_system: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ExamBlueprintCreate {
+  code: string;
+  name: string;
+  description?: string | null;
+  duration_minutes: number;
+  total_points: number;
+  sections_json: Record<string, unknown>[];
+  scoring_policy_json: Record<string, unknown>;
+  validation_profile_json: Record<string, unknown>;
+}
+
+export interface ExamBlueprintUpdate {
+  name?: string;
+  description?: string | null;
+  duration_minutes?: number;
+  total_points?: number;
+  sections_json?: Record<string, unknown>[];
+  scoring_policy_json?: Record<string, unknown>;
+  validation_profile_json?: Record<string, unknown>;
 }
 
 export interface JobRecord {

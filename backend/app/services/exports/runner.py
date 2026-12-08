@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import copy
+import io
 import logging
 import re
 import unicodedata
 import uuid
+import zipfile
 from collections.abc import Callable
 from typing import Any
 
@@ -22,6 +25,7 @@ from app.models.blueprint import ExamBlueprint
 from app.models.branding import BrandingProfile
 from app.models.collection import ExamCollection, ExamCollectionItem
 from app.models.exam import Exam, ExamItem, ExamSection
+from app.models.exam_variant import ExamVariant
 from app.models.export_job import ExportJob
 from app.models.job_record import JobRecord
 from app.models.question import Question
@@ -216,6 +220,75 @@ async def _build_export_exam(
     return export_exam, asset_ids, asset_shas
 
 
+def _apply_variant_to_export_exam(
+    base_exam: ExportExam,
+    variant_orm: ExamVariant,
+) -> ExportExam:
+    """Apply saved permutation_json (question order + MCQ/TF option remap) to ExportExam."""
+    cloned = copy.deepcopy(base_exam)
+    cloned.code = variant_orm.variant_code
+    cloned.title = f"{base_exam.title} (Mã đề {variant_orm.variant_code})"
+
+    perm_sections = list((variant_orm.permutation_json or {}).get("sections") or [])
+    if not perm_sections:
+        return cloned
+
+    sec_by_part = {s.part_label: s for s in cloned.sections}
+    new_sections: list[ExportSection] = []
+    mcq_keys = ["A", "B", "C", "D", "E", "F"]
+    tf_keys = ["a", "b", "c", "d", "e", "f"]
+
+    for sec_idx, psec in enumerate(perm_sections):
+        part = str(psec.get("part_label") or "")
+        orig_sec = sec_by_part.get(part) or (
+            cloned.sections[sec_idx] if sec_idx < len(cloned.sections) else None
+        )
+        if orig_sec is None:
+            continue
+        q_by_id = {q.id: q for q in orig_sec.questions}
+        reordered_qs: list[ExportQuestion] = []
+
+        for q_idx, pitem in enumerate(psec.get("items") or [], start=1):
+            qid = str(pitem.get("question_id") or "")
+            q = copy.deepcopy(q_by_id.get(qid))
+            if q is None:
+                continue
+            q.number = int(pitem.get("new_number") or q_idx)
+            if q.question_type == "mcq" and isinstance(pitem.get("option_order"), list):
+                orig_opts = list(q.payload_json.get("options") or [])
+                remapped_opts: list[dict[str, Any]] = []
+                for new_i, old_i in enumerate(pitem["option_order"]):
+                    if 0 <= old_i < len(orig_opts):
+                        opt = copy.deepcopy(orig_opts[old_i])
+                        opt["key"] = mcq_keys[new_i] if new_i < len(mcq_keys) else str(new_i + 1)
+                        remapped_opts.append(opt)
+                q.payload_json["options"] = remapped_opts
+            elif q.question_type == "true_false" and isinstance(pitem.get("statement_order"), list):
+                orig_stmts = list(q.payload_json.get("statements") or [])
+                remapped_stmts: list[dict[str, Any]] = []
+                for new_i, old_i in enumerate(pitem["statement_order"]):
+                    if 0 <= old_i < len(orig_stmts):
+                        st = copy.deepcopy(orig_stmts[old_i])
+                        st["key"] = tf_keys[new_i] if new_i < len(tf_keys) else str(new_i + 1)
+                        remapped_stmts.append(st)
+                q.payload_json["statements"] = remapped_stmts
+            reordered_qs.append(q)
+
+        new_sections.append(
+            ExportSection(
+                part_label=orig_sec.part_label,
+                title=orig_sec.title,
+                question_type=orig_sec.question_type,
+                instructions=orig_sec.instructions,
+                target_points=orig_sec.target_points,
+                questions=reordered_qs,
+            )
+        )
+
+    cloned.sections = new_sections
+    return cloned
+
+
 def _safe_read_storage(store: StorageBackend, key: str | None) -> bytes | None:
     if not key:
         return None
@@ -359,6 +432,38 @@ async def run_export_job(
                 asset_ids |= ex_ids
                 asset_shas |= ex_shas
                 exams_list = [export_exam]
+            elif export_job.target_type == "variant":
+                variant_orm = await session.get(ExamVariant, export_job.target_id)
+                if variant_orm is None:
+                    raise ValueError("Không tìm thấy mã đề cần xuất.")
+                exam_orm = await session.get(Exam, variant_orm.exam_id)
+                if exam_orm is None:
+                    raise ValueError("Không tìm thấy đề thi gốc của mã đề.")
+                target_branding_id = exam_orm.branding_profile_id
+                base_title = f"{exam_orm.code or exam_orm.title}_ma_{variant_orm.variant_code}"
+                base_ex, ex_ids, ex_shas = await _build_export_exam(session, exam_orm)
+                export_exam = _apply_variant_to_export_exam(base_ex, variant_orm)
+                asset_ids |= ex_ids
+                asset_shas |= ex_shas
+                exams_list = [export_exam]
+            elif export_job.target_type == "exam_variants_bundle":
+                exam_orm = await session.get(Exam, export_job.target_id)
+                if exam_orm is None:
+                    raise ValueError("Không tìm thấy đề thi cần xuất gộp mã đề.")
+                v_res = await session.execute(
+                    select(ExamVariant)
+                    .where(ExamVariant.exam_id == exam_orm.id)
+                    .order_by(ExamVariant.variant_code.asc())
+                )
+                variant_orms = list(v_res.scalars().all())
+                if not variant_orms:
+                    raise ValueError("Đề thi chưa có mã đề nào để xuất gộp.")
+                target_branding_id = exam_orm.branding_profile_id
+                base_title = f"{exam_orm.code or exam_orm.title}_bo_ma_de"
+                base_ex, ex_ids, ex_shas = await _build_export_exam(session, exam_orm)
+                asset_ids |= ex_ids
+                asset_shas |= ex_shas
+                exams_list = [_apply_variant_to_export_exam(base_ex, v) for v in variant_orms]
             elif export_job.target_type == "collection":
                 col_orm = await session.get(ExamCollection, export_job.target_id)
                 if col_orm is None:
@@ -536,6 +641,80 @@ async def run_export_job(
                 )
                 ext = "csv"
                 mime = "text/csv; charset=utf-8"
+
+            elif fmt == "bundle_zip":
+                bundle_formats = list(options.get("bundle_formats") or ["pdf", "xlsx", "csv"])
+                zip_buf = io.BytesIO()
+                with zipfile.ZipFile(zip_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    for v_exam in exams_list:
+                        v_slug = _safe_filename(
+                            f"de_{v_exam.code or '000'}",
+                            "tmp",
+                            mode=mode,
+                        ).rsplit(".", 1)[0]
+                        if "pdf" in bundle_formats:
+                            v_tex, v_files = build_exam_latex(
+                                v_exam,
+                                export_branding,
+                                assets_map,
+                                mode=mode,
+                                bw_mode=bw_mode,
+                            )
+                            v_pdf = await compile_latex_to_pdf(
+                                v_tex,
+                                v_files,
+                                runner,
+                                two_pass=True,
+                            )
+                            if not v_pdf.ok or v_pdf.pdf_bytes is None:
+                                raise RuntimeError(
+                                    v_pdf.error
+                                    or f"Biên dịch PDF thất bại cho mã đề {v_exam.code}."
+                                )
+                            zf.writestr(f"{v_slug}.pdf", v_pdf.pdf_bytes)
+                        if "tex_zip" in bundle_formats:
+                            v_tex, v_files = build_exam_latex(
+                                v_exam,
+                                export_branding,
+                                assets_map,
+                                mode=mode,
+                                bw_mode=bw_mode,
+                            )
+                            v_tex_bytes = await asyncio.to_thread(
+                                build_tex_zip_bytes,
+                                v_tex,
+                                v_files,
+                                title=v_slug,
+                            )
+                            zf.writestr(f"{v_slug}_tex.zip", v_tex_bytes)
+                        if "docx" in bundle_formats:
+                            v_docx = await export_exam_docx(
+                                v_exam,
+                                export_branding,
+                                assets_map,
+                                runner=runner,
+                                mode=mode,
+                                bw_mode=bw_mode,
+                            )
+                            zf.writestr(f"{v_slug}.docx", v_docx)
+                    if "xlsx" in bundle_formats:
+                        all_xlsx = await asyncio.to_thread(
+                            export_exams_xlsx,
+                            exams_list,
+                            preset=csv_preset,
+                            primary_color_hex=export_branding.primary_color_hex,
+                        )
+                        zf.writestr("bang_dap_an_tat_ca_ma_de.xlsx", all_xlsx)
+                    if "csv" in bundle_formats:
+                        all_csv = await asyncio.to_thread(
+                            export_exams_csv,
+                            exams_list,
+                            preset=csv_preset,
+                        )
+                        zf.writestr("bang_dap_an_tat_ca_ma_de.csv", all_csv)
+                out_bytes = zip_buf.getvalue()
+                ext = "zip"
+                mime = "application/zip"
 
             else:
                 raise ValueError(f"Định dạng xuất '{fmt}' không được hỗ trợ.")

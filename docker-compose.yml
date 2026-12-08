@@ -42,6 +42,10 @@ services:
       APP_ACCESS_KEY: ${APP_ACCESS_KEY:-}
       APP_SECRET_KEY: ${APP_SECRET_KEY:-dev-secret-change-in-production}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      OCR_SERVICE_URL: ${OCR_SERVICE_URL:-http://ocr-service:8090}
+      OCR_TIMEOUT_SEC: ${OCR_TIMEOUT_SEC:-180}
+      SYMPY_SANDBOX_TIMEOUT_SEC: ${SYMPY_SANDBOX_TIMEOUT_SEC:-3}
+      AI_REQUEST_TIMEOUT_SEC: ${AI_REQUEST_TIMEOUT_SEC:-60}
     volumes:
       - media_data:/data/media
       - ./example-data:/app/example-data:ro
@@ -75,6 +79,9 @@ services:
       XELATEX_BIN: ${XELATEX_BIN:-xelatex}
       DVISVGM_BIN: ${DVISVGM_BIN:-dvisvgm}
       PANDOC_BIN: ${PANDOC_BIN:-pandoc}
+      OCR_SERVICE_URL: ${OCR_SERVICE_URL:-http://ocr-service:8090}
+      SYMPY_SANDBOX_TIMEOUT_SEC: ${SYMPY_SANDBOX_TIMEOUT_SEC:-3}
+      AI_REQUEST_TIMEOUT_SEC: ${AI_REQUEST_TIMEOUT_SEC:-60}
     volumes:
       - media_data:/data/media
     tmpfs:
@@ -84,6 +91,26 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  ocr-service:
+    build:
+      context: ./ocr-service
+      dockerfile: Dockerfile
+    init: true
+    restart: unless-stopped
+    cpus: 2.0
+    mem_limit: 1536m
+    environment:
+      OCR_CPU_THREADS: "2"
+      OCR_MAX_PAGES: "120"
+    volumes:
+      - ocr_models_cache:/root/.cache/ocr_models
+      - ocr_runs:/app/runs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
 
   frontend:
     build:
@@ -102,3 +129,5 @@ volumes:
   pg_data:
   redis_data:
   media_data:
+  ocr_models_cache:
+  ocr_runs:

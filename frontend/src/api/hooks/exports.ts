@@ -22,7 +22,7 @@ export function useStartExport() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: {
-      target_type: "exam" | "collection";
+      target_type: ExportJob["target_type"];
       target_id: string;
       format: ExportJob["format"];
       mode?: ExportJob["mode"];

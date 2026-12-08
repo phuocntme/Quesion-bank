@@ -23,6 +23,7 @@ from app.services.common.blocks import (
     rewrite_blocks_assets,
     rewrite_payload_assets,
 )
+from app.services.dedup.service import build_import_duplicate_map
 from app.services.ingestion.matcher import (
     ParsedImportResult,
     parse_docx_combined,
@@ -132,6 +133,7 @@ async def run_docx_import_job(
                 else:
                     asset_map[sha] = asset
 
+            dup_map = await build_import_duplicate_map(session, parsed.items)
             clean_count = 0
             warn_count = 0
             for draft in parsed.items:
@@ -165,6 +167,7 @@ async def run_docx_import_job(
                     source_label=draft.source_label,
                     match_status=draft.match_status,
                     warnings_json=warnings,
+                    duplicate_candidates_json=dup_map.get(draft.item_index, []),
                     taxonomy_node_ids=[],
                     tag_names=[],
                     status="pending",

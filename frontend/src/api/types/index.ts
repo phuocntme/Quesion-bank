@@ -3,3 +3,7 @@ export * from "./questions";
 export * from "./figures";
 export * from "./imports";
 export * from "./publishing";
+export * from "./ocr";
+export * from "./dedup";
+export * from "./templates";
+export * from "./ai";

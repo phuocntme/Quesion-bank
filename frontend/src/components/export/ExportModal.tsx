@@ -22,10 +22,11 @@ import { CSV_PRESET_LABELS, EXPORT_FORMAT_LABELS, EXPORT_MODE_LABELS } from "../
 
 interface ExportModalProps {
   open: boolean;
-  targetType: "exam" | "collection";
+  targetType: ExportJob["target_type"];
   targetId: string;
   targetTitle: string;
   defaultBrandingId?: string | null;
+  defaultFormat?: ExportJob["format"];
   onClose: () => void;
 }
 
@@ -35,16 +36,21 @@ export function ExportModal({
   targetId,
   targetTitle,
   defaultBrandingId = null,
+  defaultFormat,
   onClose,
 }: ExportModalProps) {
   const { data: brandings = [] } = useBrandingProfiles();
   const startExport = useStartExport();
 
-  const [format, setFormat] = useState<ExportJob["format"]>("pdf");
+  const isBundle = targetType === "exam_variants_bundle";
+  const [format, setFormat] = useState<ExportJob["format"]>(
+    isBundle ? "bundle_zip" : (defaultFormat ?? "pdf"),
+  );
   const [mode, setMode] = useState<ExportJob["mode"]>("full_solution");
   const [brandingId, setBrandingId] = useState<string>("");
   const [bwMode, setBwMode] = useState(false);
   const [csvPreset, setCsvPreset] = useState("general");
+  const [bundleFormats, setBundleFormats] = useState<string[]>(["pdf", "xlsx", "csv"]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [activeExportId, setActiveExportId] = useState<string | null>(null);
@@ -62,7 +68,10 @@ export function ExportModal({
     setSseFallback(false);
     setShowLog(false);
     setBrandingId(defaultBrandingId ?? "");
-  }, [open, targetId, defaultBrandingId]);
+    setFormat(
+      targetType === "exam_variants_bundle" ? "bundle_zip" : (defaultFormat ?? "pdf"),
+    );
+  }, [open, targetId, targetType, defaultBrandingId, defaultFormat]);
 
   useEffect(() => {
     if (!open || brandingId || brandings.length === 0) return;
@@ -144,6 +153,8 @@ export function ExportModal({
     setSseFallback(false);
 
     try {
+      const selectedBundleFormats =
+        bundleFormats.length > 0 ? bundleFormats : ["pdf", "xlsx", "csv"];
       const created = await startExport.mutateAsync({
         target_type: targetType,
         target_id: targetId,
@@ -152,7 +163,10 @@ export function ExportModal({
         options_json: {
           ...(brandingId ? { branding_profile_id: brandingId } : {}),
           bw_mode: bwMode,
-          ...(format === "xlsx" || format === "csv" ? { csv_preset: csvPreset } : {}),
+          ...(format === "xlsx" || format === "csv" || format === "bundle_zip"
+            ? { csv_preset: csvPreset }
+            : {}),
+          ...(format === "bundle_zip" ? { bundle_formats: selectedBundleFormats } : {}),
         },
       });
       setActiveExportId(created.id);
@@ -171,7 +185,18 @@ export function ExportModal({
     }
   }
 
-  const showSpreadsheetOptions = format === "xlsx" || format === "csv";
+  const showSpreadsheetOptions = format === "xlsx" || format === "csv" || format === "bundle_zip";
+  const formatOptions = Object.entries(EXPORT_FORMAT_LABELS).filter(([k]) =>
+    isBundle ? k === "bundle_zip" : k !== "bundle_zip",
+  );
+  const targetTypeLabel =
+    targetType === "collection"
+      ? "tuyển tập"
+      : targetType === "variant"
+        ? "mã đề"
+        : targetType === "exam_variants_bundle"
+          ? "trọn bộ mã đề (.zip)"
+          : "đề thi";
   const isCompleted = progress?.status === "completed" || exportRecord?.status === "completed";
   const isFailed = progress?.status === "failed" || exportRecord?.status === "failed";
 
@@ -188,7 +213,7 @@ export function ExportModal({
             <FileDown className="h-5 w-5 text-blue-600" />
             <div>
               <h3 id="export-modal-title" className="text-base font-bold text-slate-900">
-                Xuất bản {targetType === "collection" ? "tuyển tập" : "đề thi"}
+                Xuất bản {targetTypeLabel}
               </h3>
               <p className="text-xs text-slate-500">{targetTitle}</p>
             </div>
@@ -209,9 +234,10 @@ export function ExportModal({
               <select
                 value={format}
                 onChange={(e) => setFormat(e.target.value as ExportJob["format"])}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                disabled={isBundle}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
               >
-                {Object.entries(EXPORT_FORMAT_LABELS).map(([k, label]) => (
+                {formatOptions.map(([k, label]) => (
                   <option key={k} value={k}>
                     {label}
                   </option>
@@ -273,6 +299,41 @@ export function ExportModal({
               </div>
             )}
           </div>
+
+          {isBundle && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div className="mb-2 text-xs font-semibold text-slate-700">
+                Thành phần đưa vào gói ZIP trọn bộ mã đề
+              </div>
+              <div className="flex flex-wrap gap-3 text-xs text-slate-700">
+                {[
+                  { key: "pdf", label: "PDF từng mã đề" },
+                  { key: "tex_zip", label: "LaTeX .zip từng mã đề" },
+                  { key: "docx", label: "Word .docx từng mã đề" },
+                  { key: "xlsx", label: "Excel tổng hợp đáp án" },
+                  { key: "csv", label: "CSV tổng hợp đáp án" },
+                ].map((opt) => {
+                  const checked = bundleFormats.includes(opt.key);
+                  return (
+                    <label key={opt.key} className="inline-flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          setBundleFormats((prev) =>
+                            e.target.checked
+                              ? [...prev, opt.key]
+                              : prev.filter((x) => x !== opt.key),
+                          );
+                        }}
+                      />
+                      {opt.label}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
             <input

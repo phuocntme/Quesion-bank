@@ -49,6 +49,7 @@ class ImportItemOut(BaseModel):
     source_label: str | None
     match_status: str
     warnings_json: list[dict[str, Any]]
+    duplicate_candidates_json: list[dict[str, Any]] = Field(default_factory=list)
     taxonomy_node_ids: list[uuid.UUID]
     tag_names: list[str]
     status: str

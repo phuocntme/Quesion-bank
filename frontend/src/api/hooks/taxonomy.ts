@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import type { ExamBlueprint, Tag, TaxonomyNode } from "../types";
+import type {
+  ExamBlueprint,
+  ExamBlueprintCreate,
+  ExamBlueprintUpdate,
+  Tag,
+  TaxonomyNode,
+} from "../types";
 
 export function useTaxonomyTree() {
   return useQuery({
@@ -82,5 +88,38 @@ export function useBlueprints() {
   return useQuery({
     queryKey: ["blueprints"],
     queryFn: () => apiFetch<ExamBlueprint[]>("/api/blueprints"),
+  });
+}
+
+export function useCreateBlueprint() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ExamBlueprintCreate) =>
+      apiFetch<ExamBlueprint>("/api/blueprints", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["blueprints"] }),
+  });
+}
+
+export function useUpdateBlueprint() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string } & ExamBlueprintUpdate) =>
+      apiFetch<ExamBlueprint>(`/api/blueprints/id/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["blueprints"] }),
+  });
+}
+
+export function useDeleteBlueprint() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<void>(`/api/blueprints/id/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["blueprints"] }),
   });
 }
