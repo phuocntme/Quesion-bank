@@ -1,5 +1,17 @@
 import { useState } from "react";
-import { AlertCircle, Copy, Edit2, Lock, Plus, Save, Trash2, X } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronDown,
+  Copy,
+  Edit2,
+  Lock,
+  Plus,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
+import { PageHeader } from "../../components/ui";
 import {
   useBlueprints,
   useCreateBlueprint,
@@ -32,6 +44,7 @@ export function BlueprintsPage() {
   const [sections, setSections] = useState<BlueprintSectionDraft[]>([]);
   const [scoringJson, setScoringJson] = useState("{}");
   const [validationJson, setValidationJson] = useState("{}");
+  const [showAdvancedJson, setShowAdvancedJson] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -57,6 +70,7 @@ export function BlueprintsPage() {
       ),
     );
     setValidationJson(JSON.stringify({ max_short_answer_cells: 4, require_decimal_comma: true }, null, 2));
+    setShowAdvancedJson(false);
     setErrorMsg(null);
     setShowModal(true);
   }
@@ -72,6 +86,7 @@ export function BlueprintsPage() {
     setSections(cloned.sections);
     setScoringJson(cloned.scoringPolicyJson);
     setValidationJson(cloned.validationProfileJson);
+    setShowAdvancedJson(false);
     setErrorMsg(null);
     setShowModal(true);
   }
@@ -86,6 +101,7 @@ export function BlueprintsPage() {
     setSections(parseSectionsDraft(bp.sections_json));
     setScoringJson(JSON.stringify(bp.scoring_policy_json ?? {}, null, 2));
     setValidationJson(JSON.stringify(bp.validation_profile_json ?? {}, null, 2));
+    setShowAdvancedJson(false);
     setErrorMsg(null);
     setShowModal(true);
   }
@@ -160,22 +176,21 @@ export function BlueprintsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Khung đề & Chính sách điểm (Blueprints)</h2>
-          <p className="text-sm text-slate-500">
-            Quản lý cấu trúc chuẩn (CV 7991, TN THPT 2025) hoặc tạo khung ma trận riêng cho bài kiểm tra 15p / 45p / Học kỳ.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-        >
-          <Plus className="h-4 w-4" />
-          Tạo khung đề mới
-        </button>
-      </div>
+      <PageHeader
+        icon={<SlidersHorizontal className="h-5 w-5" />}
+        title="Khung đề & Ma trận (Blueprints)"
+        description="Cấu trúc chuẩn Công văn 7991 hoặc tùy chỉnh số lượng câu, điểm từng phần cho bài kiểm tra 15p / 45p / Học kỳ."
+        actions={
+          <button
+            type="button"
+            onClick={openNew}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+          >
+            <Plus className="h-4 w-4" />
+            Tạo khung đề mới
+          </button>
+        }
+      />
 
       {statusMsg && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
@@ -461,29 +476,49 @@ export function BlueprintsPage() {
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Chính sách điểm (scoring_policy_json)
-                  </label>
-                  <textarea
-                    rows={5}
-                    value={scoringJson}
-                    onChange={(e) => setScoringJson(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70">
+                <button
+                  type="button"
+                  aria-expanded={showAdvancedJson}
+                  onClick={() => setShowAdvancedJson((v) => !v)}
+                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100/70"
+                >
+                  <span>
+                    Tùy chỉnh nâng cao (JSON — mặc định đã cấu hình chuẩn, không cần sửa)
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-slate-500 transition-transform ${
+                      showAdvancedJson ? "rotate-180" : ""
+                    }`}
                   />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Hồ sơ kiểm định (validation_profile_json)
-                  </label>
-                  <textarea
-                    rows={5}
-                    value={validationJson}
-                    onChange={(e) => setValidationJson(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
-                  />
-                </div>
+                </button>
+
+                {showAdvancedJson && (
+                  <div className="grid grid-cols-1 gap-3 border-t border-slate-200 bg-white p-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Chính sách điểm (scoring_policy_json)
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={scoringJson}
+                        onChange={(e) => setScoringJson(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Hồ sơ kiểm định (validation_profile_json)
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={validationJson}
+                        onChange={(e) => setValidationJson(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {errorMsg && (

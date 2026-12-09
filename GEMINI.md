@@ -13,11 +13,11 @@ Tài liệu đặc tả đầy đủ (v1.2): [docs/SPEC.md](docs/SPEC.md) · B�
 ## Commands
 
 ### Ubuntu Host Cách C (Môi trường Dev hiện tại)
-Môi trường dev hiện tại chạy Backend & Frontend trực tiếp trên Ubuntu host, dùng 2 container phụ trợ `qbank-dev-pg` (`127.0.0.1:5432`) và `qbank-dev-tex` (`TEX_EXECUTION_MODE=docker_exec`, `TEX_DOCKER_CONTAINER=qbank-dev-tex`), cùng `TASK_EXECUTION_MODE=inline`:
+Môi trường dev hiện tại chạy Backend & Frontend trực tiếp trên Ubuntu host, dùng 3 container phụ trợ `qbank-dev-pg` (`127.0.0.1:5432`), `qbank-dev-tex` (`TEX_EXECUTION_MODE=docker_exec`, `TEX_DOCKER_CONTAINER=qbank-dev-tex`) và `qbank-ocr-service` (`127.0.0.1:8090`), cùng `TASK_EXECUTION_MODE=inline`:
 
 ```bash
-# Kiểm tra 2 container nền đang chạy
-docker ps --filter name=qbank-dev
+# Kiểm tra 3 container nền đang chạy
+docker ps --filter name=qbank-
 
 # Backend dev server (chạy trong backend/ hoặc truyền PYTHONPATH=backend)
 cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000
@@ -103,6 +103,7 @@ Kiến trúc mã nguồn tuân thủ đồ thị phụ thuộc 1 chiều (**0 ch
 2. **Components & Pages (`components/` & `pages/<PageName>/`):**
    - Thành phần dùng chung nhiều trang đặt tại `src/components/<group>/` (không được import từ `src/pages/`).
    - Mỗi màn hình đặt gọn trong `src/pages/<PageName>/` kèm `index.ts` và các subcomponent/helper nội bộ trang; **tuyệt đối không** import chéo giữa `pages/A/` và `pages/B/`.
+   - **Chuẩn Low-Tech UX & Trợ lý LaTeX:** Tái sử dụng `components/ui/` (`PageHeader`, `EmptyState`, `StepProgress`) cho khung trang nhất quán; dùng `MathRichTextArea` hoặc nút mở `LatexComposerModal` cho mọi ô nhập có công thức toán (không dùng `<textarea>` thô); mọi vùng nhập JSON kỹ thuật phải đặt trong accordion thu gọn mặc định đóng (*"Tùy chỉnh nâng cao (JSON)"*).
    - Đăng ký route tại `src/App.tsx` (và mục điều hướng tại `src/components/layout/AppLayout.tsx` nếu là trang chính).
 3. **Kiểm thử:** Chạy đủ `cd frontend && pnpm exec tsc -b --noEmit && pnpm lint && pnpm vitest run && pnpm build`.
 
@@ -123,6 +124,7 @@ Kiến trúc mã nguồn tuân thủ đồ thị phụ thuộc 1 chiều (**0 ch
 ### Quy trình Git (Chạy bằng user `phuoc`)
 > [!CAUTION]
 > **Tuyệt đối KHÔNG chạy `git commit` bằng user `root`!** Mã nguồn trên host thuộc sở hữu user `phuoc`; commit bằng `root` sẽ gây lệch quyền sở hữu file (`.git/objects` thuộc `root`) hoặc lỗi `dubious ownership`. Luôn chuyển sang `phuoc` (`su - phuoc` hoặc SSH với user `phuoc`).
+> - Lưu ý: `su - phuoc` đưa shell về `$HOME`, hãy `cd /home/phuoc/Question-bank` trước khi chạy `git`. Nếu agent vừa chỉnh sửa tệp dưới quyền `root`, phải chạy `chown -R phuoc:phuoc` cho các thư mục đã sửa trước khi kết thúc.
 
 - Không bao giờ stage/commit các tệp bí mật, dữ liệu mẫu có bản quyền hoặc artifact build: `.env`, `example-data/`, `data/`, `backend/.venv/`, `frontend/node_modules/`, `frontend/dist/`, `/tmp/*`.
 - Luôn kiểm tra trước khi push:

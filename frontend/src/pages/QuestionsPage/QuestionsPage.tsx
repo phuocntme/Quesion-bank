@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Archive, Edit2, Eye, EyeOff, Plus, Search } from "lucide-react";
+import { AlertTriangle, Archive, BookOpen, Edit2, Eye, EyeOff, Plus, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useDeleteQuestion, useQuestions, useTags, useTaxonomyTree } from "../../api/hooks";
 import { QuestionCardBody } from "../../components/questions/QuestionCardView";
+import { EmptyState, PageHeader } from "../../components/ui";
 import {
   COGNITIVE_LEVEL_LABELS,
   flattenTaxonomyTree,
@@ -61,32 +62,30 @@ export function QuestionsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Kho câu hỏi</h2>
-          <p className="text-sm text-slate-500">
-            Quản lý 4 dạng câu hỏi chuẩn hóa, xem/ẩn lời giải và kiểm tra phiên bản.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowSolution((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            {showSolution ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            {showSolution ? "Chỉ xem đề" : "Xem Đề + Lời giải"}
-          </button>
-          <Link
-            to="/questions/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Tạo câu hỏi mới
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        icon={<BookOpen className="h-5 w-5" />}
+        title="Kho câu hỏi"
+        description="Tìm kiếm câu hỏi theo nội dung, chuyên đề hoặc mức độ và kiểm tra hiển thị lời giải."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSolution((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {showSolution ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showSolution ? "Chỉ xem đề" : "Xem Đề + Lời giải"}
+            </button>
+            <Link
+              to="/questions/new"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" />
+              Tạo câu hỏi mới
+            </Link>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
         <div className="relative lg:col-span-2">
@@ -197,17 +196,28 @@ export function QuestionsPage() {
           Đang tải kho câu hỏi...
         </div>
       ) : !data || data.items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          Kho câu hỏi đang trống hoặc không có câu khớp bộ lọc. Hãy{" "}
-          <Link to="/imports" className="font-medium text-blue-600 hover:underline">
-            import tệp .docx
-          </Link>{" "}
-          hoặc{" "}
-          <Link to="/questions/new" className="font-medium text-blue-600 hover:underline">
-            tạo câu hỏi mới
-          </Link>
-          .
-        </div>
+        <EmptyState
+          icon={<BookOpen className="h-6 w-6" />}
+          title="Chưa có câu hỏi nào khớp bộ lọc"
+          description="Bạn có thể nhập hàng loạt từ file Word (.docx), quét đề PDF/Ảnh hoặc tự soạn câu hỏi mới với Trợ lý LaTeX."
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/imports"
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Nhập từ file Word
+              </Link>
+              <Link
+                to="/questions/new"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+              >
+                <Plus className="h-4 w-4" />
+                Tạo câu hỏi mới
+              </Link>
+            </div>
+          }
+        />
       ) : (
         <div className="space-y-4">
           <div className="text-xs text-slate-500">

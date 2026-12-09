@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, FileUp, Loader2, ScanText, XCircle } from "lu
 import { Link, useNavigate } from "react-router-dom";
 import { useBlueprints, useImportJobs, useJobRecord, useStartDocxImport } from "../../api/hooks";
 import type { JobRecord } from "../../api/types";
+import { PageHeader, StepProgress } from "../../components/ui";
 import { IMPORT_JOB_STATUS_LABELS } from "../../utils/labels";
 
 export function ImportUploadPage() {
@@ -109,14 +110,26 @@ export function ImportUploadPage() {
     }
   }
 
+  const currentImportStep =
+    progress?.status === "completed" ? 2 : activeImportJobId ? 1 : 0;
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">Import đề thi từ Word (.docx)</h2>
-        <p className="text-sm text-slate-500">
-          Chuyển đổi tự động công thức OMML sang LaTeX, khử trùng lặp ảnh và đối chiếu đáp án/lời giải qua Staging Review.
-        </p>
-      </div>
+      <PageHeader
+        icon={<FileUp className="h-5 w-5" />}
+        title="Nhập đề thi từ Word (.docx)"
+        badge="3 bước tự động"
+        description="Tự động chuyển công thức Word sang LaTeX, lọc ảnh trùng lặp và đưa sang màn hình duyệt câu hỏi."
+      />
+
+      <StepProgress
+        currentStep={currentImportStep}
+        steps={[
+          { label: "Chọn tệp Word", description: "1 file gộp hoặc 2 file Đề + Giải" },
+          { label: "Phân tích & Đổi công thức", description: "Tách câu hỏi, công thức và ảnh" },
+          { label: "Duyệt & Lưu vào kho", description: "Kiểm tra và sửa nhanh trước khi lưu" },
+        ]}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4">
         <div className="flex items-center gap-3">
@@ -197,7 +210,7 @@ export function ImportUploadPage() {
 
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Hồ sơ kiểm định (Validation Profile)
+              Chuẩn kiểm định đề thi
             </label>
             <select
               value={profileCode}
@@ -268,7 +281,7 @@ export function ImportUploadPage() {
                   onClick={() => navigate(`/imports/${activeImportJobId}`)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
                 >
-                  Mở màn hình Staging Review
+                  Mở màn hình duyệt câu hỏi
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
@@ -286,7 +299,7 @@ export function ImportUploadPage() {
       </form>
 
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <h3 className="mb-3 text-base font-semibold text-slate-900">Lịch sử import gần đây</h3>
+        <h3 className="mb-3 text-base font-semibold text-slate-900">Lịch sử nhập tệp gần đây</h3>
         {history.length === 0 ? (
           <p className="text-sm text-slate-500">Chưa có phiên import nào.</p>
         ) : (
@@ -334,7 +347,7 @@ export function ImportUploadPage() {
                         to={`/imports/${job.id}`}
                         className="font-medium text-blue-600 hover:underline"
                       >
-                        Staging Review →
+                        Duyệt câu hỏi →
                       </Link>
                     </td>
                   </tr>

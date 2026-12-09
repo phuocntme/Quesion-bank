@@ -21,6 +21,18 @@
   - Frontend: `pnpm exec tsc -b --noEmit` (`0` lỗi), `pnpm lint` (`0` lỗi), `pnpm vitest run`: **`8 files / 24 passed`**, `pnpm build` (`1726` modules sạch), kiểm tra `0` cross-page import.
   - Live HTTP E2E Smoke Test (`uvicorn :8019` nối `qbank-dev-pg` + `qbank-ocr-service :8090`): pass `GET /api/health`, `GET /api/ocr/health` (`available: true`), `GET /api/blueprints`, `POST /api/dedup/check`, `POST /api/templates/preview-draft` (SymPy), `GET /api/ai/status`.
 
+- **Nâng cấp Giao diện Low-Tech UX, Trang Hướng dẫn & Trợ lý Viết LaTeX ([UI_GUIDE_LATEX_PLAN.md](UI_GUIDE_LATEX_PLAN.md)):**
+  - Nền tảng giao diện (`index.html`, `index.css`): Font `Be Vietnam Pro` + `JetBrains Mono`, bộ UI primitives dùng chung (`components/ui/{PageHeader,EmptyState,StepProgress}`).
+  - Điều hướng & 3 trang mới: `AppLayout.tsx` phân nhóm 4 cụm + mobile drawer + topbar thao tác nhanh; `HomePage` (`/`), `UserGuidePage` (`/guide` — tìm kiếm tức thì, sơ đồ 4 bước, 5 tab quy trình, bảng công thức chép 1 chạm, 8 FAQ), `LatexStudioPage` (`/latex` — soạn công thức trực quan & chuyển thẳng sang `/questions/new`).
+  - Trợ lý LaTeX (`components/math/`): `latexCatalog.ts` (8 nhóm ký hiệu Toán THPT, tự nhận diện trong/ngoài `$...$`, chẩn đoán lỗi tiếng Việt, tự sửa 1 chạm), `LatexComposerPanel` (bảng ký hiệu KaTeX + 4 trình dựng form cho Phân số, Tích phân/Giới hạn, Hệ PT `\begin{cases}`, Oxyz), `LatexComposerModal`, `MathRichTextArea` — đã tích hợp vào `QuestionEditorPage`, `BlockListEditor`, `StagingQuickEditModal`, `OcrWorkbenchPage`; thu gọn vùng JSON nâng cao trên `BlueprintsPage` & `TemplatesPage`.
+  - Kiểm thử Frontend sau hoàn thiện: `tsc -b --noEmit` (`0` lỗi), `eslint .` (`0` lỗi), `vitest run` (**`11 files / 34 passed`**), `vite build` (`1741` modules sạch), **`0`** vi phạm cross-page / `components -> pages`.
+- **Kéo thả Block nội dung câu hỏi (`@dnd-kit` trong `QuestionEditorPage`):**
+  - Nâng cấp `BlockListEditor.tsx` + `blockOrder.ts` dùng `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities` (hỗ trợ kéo thả bằng tay cầm `⋮⋮`, bàn phím, cảm ứng và nút `↑` / `↓` 1 chạm cho Đề bài & Lời giải).
+  - Kiểm thử sau cập nhật: `tsc -b --noEmit` (`0` lỗi), `eslint .` (`0` lỗi), `vitest run` (**`12 files / 36 passed`** gồm `BlockListEditor.test.tsx`), `vite build` (`1746` modules), `0` vi phạm phân tầng.
+- **Tinh chỉnh UX Low-Tech sau kiểm thử vai trò Giáo viên Toán:**
+  - `latexCatalog.ts` & `LatexComposerPanel.tsx`: đặt con trỏ sau dấu `$` / `$$` đóng khi chèn từ form nhanh (`placeCursorAfterClosing`), cảnh báo khi quên bọc `$...$` (`unwrapped_math`), `autoFixCommonLatex` tự đóng `$` lẻ ở cuối & bọc toán tử `<=`/`>=`/`!=`/`->`/`+-`, làm rõ nút tab đang bật.
+  - Việt hóa sạch nhãn kỹ thuật (`ContentBlock[]`, `blueprint`, `Staging Review`, `Seed`, `Sandbox`) trên `QuestionEditorPage`, `ImportUploadPage`, `TemplatesPage`, `ExportsPage` (`ToolchainStatusBar` thu gọn chi tiết kỹ thuật theo mặc định); bổ sung từ khóa `"trộn đề"` ở `UserGuidePage/guideData.ts`; thêm nút lối tắt `Trộn mã đề` trên `ExamsPage` và giữ gọn 2 nút Hero trên `HomePage`.
+
 ## Decisions & Gotchas
 - **Frontend CLI (`pnpm` 9.15.9 & `tsconfig`):** Luôn chạy `cd frontend && pnpm vitest run` (không dùng `pnpm -C`/`pnpm --dir`) và `pnpm exec tsc -b --noEmit`.
 - **Database Schema (`0003_phase3_phase4_core`):** Hệ thống hiện có **`22` bảng**; không chỉnh sửa các migration đã phát hành (`0001`, `0002`, `0003`).

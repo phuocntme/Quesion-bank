@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   Play,
   Plus,
@@ -10,6 +11,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { PageHeader } from "../../components/ui";
 import { Link } from "react-router-dom";
 import {
   useCreateTemplate,
@@ -80,6 +82,7 @@ export function TemplatesPage() {
 
   const [previewCount, setPreviewCount] = useState("5");
   const [seed, setSeed] = useState("42");
+  const [showAdvancedJson, setShowAdvancedJson] = useState(false);
   const [previewResult, setPreviewResult] = useState<TemplatePreviewOut | null>(null);
   const [generatedCountMsg, setGeneratedCountMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -203,37 +206,34 @@ export function TemplatesPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">
-            Template Tham số hóa SymPy (AST Sandbox An toàn)
-          </h2>
-          <p className="text-sm text-slate-500">
-            Sinh hàng loạt biến thể số liệu sạch cho Thống kê ghép nhóm, Hình học Oxyz, Giải tích và tự động kiểm định CV 7991.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {STARTER_TEMPLATES.map((st) => (
-            <button
-              key={st.id}
-              type="button"
-              onClick={() => loadTemplateIntoEditor(st.template, null)}
-              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              {st.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader
+        icon={<Sigma className="h-5 w-5" />}
+        title="Mẫu câu tự sinh (Tạo hàng loạt đề tương tự)"
+        badge="Tự động đổi số"
+        description="Chọn mẫu bài toán có sẵn, điều chỉnh khoảng giá trị tham số và sinh hàng loạt câu hỏi mới đưa vào kho."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {STARTER_TEMPLATES.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => loadTemplateIntoEditor(st.template, null)}
+                className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {st.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Sidebar: Saved Templates */}
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs lg:col-span-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold tracking-wide text-slate-500 uppercase">
-              Thư viện Template ({templates.length})
+              Thư viện mẫu đã lưu ({templates.length})
             </h3>
             <button
               type="button"
@@ -249,7 +249,7 @@ export function TemplatesPage() {
             <p className="text-xs text-slate-400">Đang tải...</p>
           ) : templates.length === 0 ? (
             <p className="text-xs text-slate-500">
-              Chưa có template nào được lưu. Chọn 1 mẫu khởi tạo phía trên rồi bấm Lưu Template.
+              Chưa có mẫu nào được lưu. Chọn 1 mẫu khởi tạo phía trên rồi bấm Lưu mẫu.
             </p>
           ) : (
             <div className="space-y-1.5">
@@ -295,7 +295,7 @@ export function TemplatesPage() {
           <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-slate-700">Tên template</label>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Tên mẫu câu hỏi</label>
                 <input
                   type="text"
                   value={name}
@@ -334,7 +334,7 @@ export function TemplatesPage() {
             </div>
 
             {/* Params & Expressions */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700">Tham số ngẫu nhiên</span>
@@ -352,7 +352,7 @@ export function TemplatesPage() {
                   </button>
                 </div>
                 {params.map((p, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-1.5 text-xs">
+                  <div key={idx} className="grid grid-cols-12 items-center gap-1.5 text-xs">
                     <input
                       type="text"
                       value={p.name}
@@ -361,7 +361,7 @@ export function TemplatesPage() {
                           prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)),
                         )
                       }
-                      className="col-span-3 rounded border border-slate-300 bg-white px-1.5 py-1 font-mono"
+                      className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1 font-mono"
                     />
                     <select
                       value={p.kind}
@@ -372,7 +372,7 @@ export function TemplatesPage() {
                           ),
                         )
                       }
-                      className="col-span-4 rounded border border-slate-300 bg-white px-1 py-1"
+                      className="col-span-5 rounded border border-slate-300 bg-white px-2 py-1"
                     >
                       {PARAM_KINDS.map((k) => (
                         <option key={k.value} value={k.value}>
@@ -388,8 +388,8 @@ export function TemplatesPage() {
                           prev.map((x, i) => (i === idx ? { ...x, low: Number(e.target.value) } : x)),
                         )
                       }
-                      className="col-span-2 rounded border border-slate-300 bg-white px-1.5 py-1"
-                      title="Low"
+                      className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1"
+                      title="Giá trị nhỏ nhất"
                     />
                     <input
                       type="number"
@@ -399,8 +399,8 @@ export function TemplatesPage() {
                           prev.map((x, i) => (i === idx ? { ...x, high: Number(e.target.value) } : x)),
                         )
                       }
-                      className="col-span-2 rounded border border-slate-300 bg-white px-1.5 py-1"
-                      title="High"
+                      className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1"
+                      title="Giá trị lớn nhất"
                     />
                     <button
                       type="button"
@@ -415,7 +415,7 @@ export function TemplatesPage() {
 
               <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700">Biểu thức SymPy</span>
+                  <span className="text-xs font-bold text-slate-700">Biểu thức tự tính toán</span>
                   <button
                     type="button"
                     onClick={() =>
@@ -460,54 +460,76 @@ export function TemplatesPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Ràng buộc (mỗi dòng 1 biểu thức Python an toàn)
-                </label>
-                <textarea
-                  rows={3}
-                  value={constraintsText}
-                  onChange={(e) => setConstraintsText(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70">
+              <button
+                type="button"
+                aria-expanded={showAdvancedJson}
+                onClick={() => setShowAdvancedJson((v) => !v)}
+                className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100/70"
+              >
+                <span>
+                  Tùy chỉnh nâng cao (Cấu trúc JSON & Ràng buộc — mặc định đã cấu hình sẵn)
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 text-slate-500 transition-transform ${
+                    showAdvancedJson ? "rotate-180" : ""
+                  }`}
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Mẫu payload JSON (đáp án)
-                </label>
-                <textarea
-                  rows={3}
-                  value={payloadJson}
-                  onChange={(e) => setPayloadJson(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
-                />
-              </div>
-            </div>
+              </button>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Mẫu Đề bài JSON (ContentBlock[])
-                </label>
-                <textarea
-                  rows={6}
-                  value={stemJson}
-                  onChange={(e) => setStemJson(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Mẫu Lời giải JSON (ContentBlock[])
-                </label>
-                <textarea
-                  rows={6}
-                  value={solutionJson}
-                  onChange={(e) => setSolutionJson(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
-                />
-              </div>
+              {showAdvancedJson && (
+                <div className="space-y-3 border-t border-slate-200 bg-white p-3.5">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Ràng buộc (mỗi dòng 1 biểu thức Python an toàn)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={constraintsText}
+                        onChange={(e) => setConstraintsText(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Mẫu payload JSON (đáp án)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={payloadJson}
+                        onChange={(e) => setPayloadJson(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Mẫu Đề bài JSON (ContentBlock[])
+                      </label>
+                      <textarea
+                        rows={6}
+                        value={stemJson}
+                        onChange={(e) => setStemJson(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Mẫu Lời giải JSON (ContentBlock[])
+                      </label>
+                      <textarea
+                        rows={6}
+                        value={solutionJson}
+                        onChange={(e) => setSolutionJson(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Action Bar */}
@@ -525,7 +547,7 @@ export function TemplatesPage() {
                   />
                 </label>
                 <label className="flex items-center gap-1">
-                  Seed:
+                  Mã ngẫu nhiên:
                   <input
                     type="number"
                     value={seed}
@@ -543,7 +565,7 @@ export function TemplatesPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  Lưu Template
+                  Lưu mẫu
                 </button>
                 <button
                   type="button"
@@ -556,7 +578,7 @@ export function TemplatesPage() {
                   ) : (
                     <Play className="h-3.5 w-3.5" />
                   )}
-                  Chạy thử Sandbox
+                  Xem thử câu sinh ra
                 </button>
                 <button
                   type="button"
@@ -565,7 +587,7 @@ export function TemplatesPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   <Sigma className="h-3.5 w-3.5" />
-                  Sinh vào Kho câu hỏi (draft)
+                  Lưu vào Kho câu hỏi (Nháp)
                 </button>
               </div>
             </div>

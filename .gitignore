@@ -14,4 +14,4 @@ data/
 *.tsbuildinfo
 example-data/
 .docs/
-
+GEMINI.md

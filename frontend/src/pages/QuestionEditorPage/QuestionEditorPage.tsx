@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Copy, Plus, Save, Sigma, Sparkles, Trash2, Wand2, X } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import {
   uploadAssetFile,
@@ -38,6 +38,7 @@ import type {
 import { FunctionPlot2DBuilder } from "../../components/figures/FunctionPlot2DBuilder";
 import { TikZEditorModal } from "../../components/figures/TikZEditorModal";
 import { VariationTableBuilder } from "../../components/figures/VariationTableBuilder";
+import { LatexComposerModal } from "../../components/math/LatexComposerModal";
 import { QuestionCardBody } from "../../components/questions/QuestionCardView";
 import {
   COGNITIVE_LEVEL_LABELS,
@@ -61,6 +62,11 @@ export function QuestionEditorPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const location = useLocation();
+  const initialStemFromStudio = useMemo(() => {
+    const state = location.state as { initialStemText?: unknown } | null;
+    return typeof state?.initialStemText === "string" ? state.initialStemText : "";
+  }, [location.state]);
 
   const {
     data: existing,
@@ -87,6 +93,9 @@ export function QuestionEditorPage() {
   const createTemplate = useCreateTemplate();
 
   const [builderModal, setBuilderModal] = useState<BuilderModalState | null>(null);
+  const [latexModalTarget, setLatexModalTarget] = useState<
+    null | { kind: "mcq"; idx: number } | { kind: "tf"; idx: number } | { kind: "short_answer" }
+  >(null);
   const [dupCandidates, setDupCandidates] = useState<DuplicateCandidateOut[] | null>(null);
   const [createdVariantId, setCreatedVariantId] = useState<string | null>(null);
 
@@ -126,7 +135,7 @@ export function QuestionEditorPage() {
       setDefaultPoints("");
       setTaxIds([]);
       setTagIds([]);
-      setStemBlocks([{ type: "rich_text", text: "" }]);
+      setStemBlocks([{ type: "rich_text", text: initialStemFromStudio }]);
       setSolutionBlocks([{ type: "rich_text", text: "" }]);
       setMcqOptions(defaultMcqOptions());
       setTfStatements(defaultTfStatements());
@@ -168,7 +177,7 @@ export function QuestionEditorPage() {
     } else if (existing.question_type === "essay" && Array.isArray(p.sub_questions)) {
       setEssaySubs(p.sub_questions as EssaySubQuestion[]);
     }
-  }, [id, existing]);
+  }, [id, existing, initialStemFromStudio]);
 
   const currentPayload = useMemo<Record<string, unknown>>(() => {
     if (questionType === "mcq") return { options: mcqOptions };
@@ -738,7 +747,7 @@ export function QuestionEditorPage() {
                 step="0.05"
                 value={defaultPoints}
                 onChange={(e) => setDefaultPoints(e.target.value)}
-                placeholder="Để trống theo blueprint"
+                placeholder="Theo khung đề"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -747,22 +756,34 @@ export function QuestionEditorPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">Phân loại chuyên đề</label>
-              <select
-                multiple
-                value={taxIds}
-                onChange={(e) => setTaxIds(Array.from(e.target.selectedOptions, (o) => o.value))}
-                className="h-24 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
-              >
-                {flatTax.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.label}
-                  </option>
-                ))}
-              </select>
+              {flatTax.length === 0 ? (
+                <div className="flex h-24 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 text-center text-xs text-slate-500">
+                  <span>Chưa có chuyên đề nào.</span>
+                  <Link
+                    to="/taxonomy"
+                    className="mt-1 font-semibold text-indigo-600 hover:underline"
+                  >
+                    Tạo ở Cây phân loại →
+                  </Link>
+                </div>
+              ) : (
+                <select
+                  multiple
+                  value={taxIds}
+                  onChange={(e) => setTaxIds(Array.from(e.target.selectedOptions, (o) => o.value))}
+                  className="h-24 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                >
+                  {flatTax.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.label}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-slate-700">Nhãn (Tag)</label>
+              <label className="block text-xs font-medium text-slate-700">Nhãn phân loại</label>
               <div className="flex flex-wrap gap-1.5">
                 {tags.length === 0 ? (
                   <span className="text-xs text-slate-400">Chưa có nhãn nào.</span>
@@ -820,7 +841,7 @@ export function QuestionEditorPage() {
 
           <BlockListEditor
             section="stem"
-            title="Nội dung đề bài (ContentBlock[])"
+            title="Nội dung đề bài"
             blocks={stemBlocks}
             richTextRows={3}
             richTextPlaceholder="Nhập đề bài + $LaTeX$..."
@@ -868,12 +889,24 @@ export function QuestionEditorPage() {
                     }
                     className="flex-1 rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setLatexModalTarget({ kind: "mcq", idx })}
+                    title="Mở trợ lý gõ công thức LaTeX"
+                    className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <Sigma className="h-3.5 w-3.5" />
+                    LaTeX
+                  </button>
                   {hasExtraNonTextBlocks(opt.blocks) && (
                     <span className="mt-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                       +Hình/bảng
                     </span>
                   )}
-                  <label className="mt-1.5 inline-flex items-center gap-1 text-xs text-slate-600">
+                  <label
+                    title="Giữ cố định vị trí phương án này khi trộn mã đề"
+                    className="mt-1.5 inline-flex items-center gap-1 text-xs text-slate-600"
+                  >
                     <input
                       type="checkbox"
                       checked={opt.lock_position}
@@ -922,6 +955,15 @@ export function QuestionEditorPage() {
                     }
                     className="flex-1 rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setLatexModalTarget({ kind: "tf", idx })}
+                    title="Mở trợ lý gõ công thức LaTeX"
+                    className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <Sigma className="h-3.5 w-3.5" />
+                    LaTeX
+                  </button>
                   {hasExtraNonTextBlocks(stmt.blocks) && (
                     <span className="mt-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                       +Hình/bảng
@@ -961,13 +1003,23 @@ export function QuestionEditorPage() {
             <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">Đáp số *</label>
-                <input
-                  type="text"
-                  value={shortAnswerDisplay}
-                  onChange={(e) => setShortAnswerDisplay(e.target.value)}
-                  placeholder="VD: -1,2"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={shortAnswerDisplay}
+                    onChange={(e) => setShortAnswerDisplay(e.target.value)}
+                    placeholder="VD: -1,2"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setLatexModalTarget({ kind: "short_answer" })}
+                    title="Mở trợ lý công thức LaTeX"
+                    className="inline-flex shrink-0 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <Sigma className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
@@ -1125,7 +1177,7 @@ export function QuestionEditorPage() {
         <div className="space-y-5 lg:col-span-5">
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <h3 className="mb-3 text-sm font-bold tracking-wide text-slate-700 uppercase">
-              Xem trước KaTeX trực tiếp
+              Xem trước bản in trực tiếp
             </h3>
             <QuestionCardBody
               questionType={questionType}
@@ -1227,6 +1279,45 @@ export function QuestionEditorPage() {
         }
         onSave={handleSaveTikzAsset}
         onClose={() => setBuilderModal(null)}
+      />
+
+      <LatexComposerModal
+        isOpen={latexModalTarget !== null}
+        title={
+          latexModalTarget?.kind === "mcq"
+            ? `Soạn công thức cho Phương án ${mcqOptions[latexModalTarget.idx]?.key ?? ""}`
+            : latexModalTarget?.kind === "tf"
+              ? `Soạn công thức cho Ý ${tfStatements[latexModalTarget.idx]?.key ?? ""}`
+              : "Soạn công thức cho Đáp số trả lời ngắn"
+        }
+        initialValue={
+          latexModalTarget?.kind === "mcq"
+            ? getFirstRichText(mcqOptions[latexModalTarget.idx]?.blocks ?? [])
+            : latexModalTarget?.kind === "tf"
+              ? getFirstRichText(tfStatements[latexModalTarget.idx]?.blocks ?? [])
+              : shortAnswerDisplay
+        }
+        onApply={(nextValue) => {
+          if (!latexModalTarget) return;
+          if (latexModalTarget.kind === "mcq") {
+            const targetIdx = latexModalTarget.idx;
+            setMcqOptions((prev) =>
+              prev.map((o, i) =>
+                i === targetIdx ? { ...o, blocks: updateFirstRichText(o.blocks, nextValue) } : o,
+              ),
+            );
+          } else if (latexModalTarget.kind === "tf") {
+            const targetIdx = latexModalTarget.idx;
+            setTfStatements((prev) =>
+              prev.map((s, i) =>
+                i === targetIdx ? { ...s, blocks: updateFirstRichText(s.blocks, nextValue) } : s,
+              ),
+            );
+          } else {
+            setShortAnswerDisplay(nextValue);
+          }
+        }}
+        onClose={() => setLatexModalTarget(null)}
       />
     </div>
   );

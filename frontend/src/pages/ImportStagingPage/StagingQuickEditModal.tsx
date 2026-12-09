@@ -9,6 +9,7 @@ import type {
   TrueFalseStatement,
 } from "../../api/types";
 import { COGNITIVE_LEVEL_LABELS } from "../../utils/labels";
+import { MathRichTextArea } from "../../components/math/MathRichTextArea";
 import {
   buildFallbackMcqOptions,
   buildFallbackTfStatements,
@@ -194,14 +195,11 @@ export function StagingQuickEditModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Nội dung đề bài (Văn bản + LaTeX)
-            </label>
-            <textarea
+            <MathRichTextArea
+              label="Nội dung đề bài (Văn bản + LaTeX)"
               rows={4}
               value={editStemText}
-              onChange={(e) => setEditStemText(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2.5 font-mono text-xs"
+              onChange={setEditStemText}
             />
           </div>
 
@@ -323,14 +321,11 @@ export function StagingQuickEditModal({
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Lời giải chi tiết (Văn bản + LaTeX)
-            </label>
-            <textarea
+            <MathRichTextArea
+              label="Lời giải chi tiết (Văn bản + LaTeX)"
               rows={5}
               value={editSolText}
-              onChange={(e) => setEditSolText(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2.5 font-mono text-xs"
+              onChange={setEditSolText}
             />
           </div>
 

@@ -413,18 +413,21 @@ flowchart TD
 
 ## 5. Danh mục chi tiết Frontend
 
-### 5.1. Điều hướng `App.tsx` & `pages/*` (15 thư mục trang)
+### 5.1. Điều hướng `App.tsx` & `pages/*` (18 thư mục trang)
 
 | Route (`App.tsx`) | Thư mục Trang | Các file trong thư mục | Hooks (`api/hooks`) & Shared Components sử dụng |
 |---|---|---|---|
-| `/questions` (và `/`, `*`) | `pages/QuestionsPage/` | `index.ts`, `QuestionsPage.tsx` | `useQuestions`, `useDeleteQuestion`, `useTaxonomyTree`, `useTags`; `QuestionCardBody` |
-| `/questions/new`, `/questions/:id/edit` | `pages/QuestionEditorPage/` | `index.ts`, `QuestionEditorPage.tsx`, `BlockListEditor.tsx`, `VersionHistoryPanel.tsx`, `defaults.ts` | `useQuestion`, `useQuestionVersions`, `useCreateQuestion`, `useUpdateQuestion`, `useRestoreQuestionVersion`, `useCheckTextDuplicates`, `useAiStatus`, `useAiSolveQuestion`, `useAiGenerateVariant`, `useAiDraftTemplate`, `useCreateTemplate`, `useTaxonomyTree`, `useTags`, `useCreateTag`, `uploadAssetFile`, `useCreateVectorAsset`, `useUpdateVectorAsset`; `VariationTableBuilder`, `FunctionPlot2DBuilder`, `TikZEditorModal`, `GroupedStatsTableEditor`, `QuestionCardBody` |
-| `/imports` | `pages/ImportUploadPage/` | `index.ts`, `ImportUploadPage.tsx` | `useBlueprints`, `useImportJobs`, `useStartDocxImport`, `useJobRecord` |
-| `/imports/:jobId` | `pages/ImportStagingPage/` | `index.ts`, `ImportStagingPage.tsx`, `StagingQuickEditModal.tsx`, `helpers.ts` | `useImportJob`, `useImportItems`, `useUpdateImportItem`, `useApproveImportItem`, `useRejectImportItem`, `useApproveCleanItems`, `useCreateExamsFromImport`, `useAiStatus`, `useAiSuggestTags`, `useTaxonomyTree`; `QuestionCardBody` |
-| `/ocr` | `pages/OcrWorkbenchPage/` | `index.ts`, `OcrWorkbenchPage.tsx`, `RegionCropCanvas.tsx`, `RegionCropCanvas.test.tsx` | `useOcrHealth`, `useOcrSessions`, `useOcrSession`, `useInspectOcrUpload`, `useCreateOcrSession`, `useDeleteOcrSession`, `useRunOcrPage`, `useRunOcrRegion`, `usePostprocessOcrSession`, `useSaveOcrDraft`, `useCommitOcrToImport`, `useBlueprints`; `MathText` |
+| `/` (và `*`) | `pages/HomePage/` | `index.ts`, `HomePage.tsx` | `useQuestions`, `useExams`, `useCollections`, `useOcrHealth`, `useAiStatus` |
+| `/guide` | `pages/UserGuidePage/` | `index.ts`, `UserGuidePage.tsx`, `guideData.ts`, `UserGuidePage.test.tsx` | `MathText`, `PageHeader` |
+| `/latex` | `pages/LatexStudioPage/` | `index.ts`, `LatexStudioPage.tsx` | `LatexComposerPanel`, `PageHeader` |
+| `/questions` | `pages/QuestionsPage/` | `index.ts`, `QuestionsPage.tsx` | `useQuestions`, `useDeleteQuestion`, `useTaxonomyTree`, `useTags`; `QuestionCardBody`, `PageHeader`, `EmptyState` |
+| `/questions/new`, `/questions/:id/edit` | `pages/QuestionEditorPage/` | `index.ts`, `QuestionEditorPage.tsx`, `BlockListEditor.tsx`, `BlockListEditor.test.tsx`, `blockOrder.ts`, `VersionHistoryPanel.tsx`, `defaults.ts` | `useQuestion`, `useQuestionVersions`, `useCreateQuestion`, `useUpdateQuestion`, `useRestoreQuestionVersion`, `useCheckTextDuplicates`, `useAiStatus`, `useAiSolveQuestion`, `useAiGenerateVariant`, `useAiDraftTemplate`, `useCreateTemplate`, `useTaxonomyTree`, `useTags`, `useCreateTag`, `uploadAssetFile`, `useCreateVectorAsset`, `useUpdateVectorAsset`; `VariationTableBuilder`, `FunctionPlot2DBuilder`, `TikZEditorModal`, `GroupedStatsTableEditor`, `QuestionCardBody`, `MathRichTextArea`, `LatexComposerModal` |
+| `/imports` | `pages/ImportUploadPage/` | `index.ts`, `ImportUploadPage.tsx` | `useBlueprints`, `useImportJobs`, `useStartDocxImport`, `useJobRecord`; `PageHeader`, `StepProgress` |
+| `/imports/:jobId` | `pages/ImportStagingPage/` | `index.ts`, `ImportStagingPage.tsx`, `StagingQuickEditModal.tsx`, `helpers.ts` | `useImportJob`, `useImportItems`, `useUpdateImportItem`, `useApproveImportItem`, `useRejectImportItem`, `useApproveCleanItems`, `useCreateExamsFromImport`, `useAiStatus`, `useAiSuggestTags`, `useTaxonomyTree`; `QuestionCardBody`, `MathRichTextArea` |
+| `/ocr` | `pages/OcrWorkbenchPage/` | `index.ts`, `OcrWorkbenchPage.tsx`, `RegionCropCanvas.tsx`, `RegionCropCanvas.test.tsx` | `useOcrHealth`, `useOcrSessions`, `useOcrSession`, `useInspectOcrUpload`, `useCreateOcrSession`, `useDeleteOcrSession`, `useRunOcrPage`, `useRunOcrRegion`, `usePostprocessOcrSession`, `useSaveOcrDraft`, `useCommitOcrToImport`, `useBlueprints`; `MathText`, `LatexComposerModal`, `PageHeader`, `StepProgress` |
 | `/taxonomy` | `pages/TaxonomyPage/` | `index.ts`, `TaxonomyPage.tsx`, `TaxonomyBranch.tsx` | `useTaxonomyTree`, `useCreateTaxonomy`, `useUpdateTaxonomy`, `useDeleteTaxonomy` |
-| `/blueprints` | `pages/BlueprintsPage/` | `index.ts`, `BlueprintsPage.tsx`, `blueprintHelpers.ts`, `blueprintHelpers.test.ts` | `useBlueprints`, `useCreateBlueprint`, `useUpdateBlueprint`, `useDeleteBlueprint` |
-| `/templates` | `pages/TemplatesPage/` | `index.ts`, `TemplatesPage.tsx`, `starterTemplates.ts`, `starterTemplates.test.ts` | `useTemplates`, `useCreateTemplate`, `useUpdateTemplate`, `useDeleteTemplate`, `usePreviewTemplateDraft`, `useGenerateQuestionsFromTemplate`; `QuestionCardBody` |
+| `/blueprints` | `pages/BlueprintsPage/` | `index.ts`, `BlueprintsPage.tsx`, `blueprintHelpers.ts`, `blueprintHelpers.test.ts` | `useBlueprints`, `useCreateBlueprint`, `useUpdateBlueprint`, `useDeleteBlueprint`; `PageHeader` |
+| `/templates` | `pages/TemplatesPage/` | `index.ts`, `TemplatesPage.tsx`, `starterTemplates.ts`, `starterTemplates.test.ts` | `useTemplates`, `useCreateTemplate`, `useUpdateTemplate`, `useDeleteTemplate`, `usePreviewTemplateDraft`, `useGenerateQuestionsFromTemplate`; `QuestionCardBody`, `PageHeader` |
 | `/exams` | `pages/ExamsPage/` | `index.ts`, `ExamsPage.tsx`, `MatrixGeneratorModal.tsx` | `useExams`, `useCreateExam`, `useDeleteExam`, `useGenerateExamFromMatrix`, `useBlueprints`, `useBrandingProfiles`, `useTaxonomyTree`; `ExportModal` |
 | `/exams/:id` | `pages/ExamDetailPage/` | `index.ts`, `ExamDetailPage.tsx`, `ExamSectionItemRow.tsx`, `ExamVariantsPanel.tsx`, `QuestionPickerModal.tsx` | `useExam`, `useUpdateExam`, `useUpdateExamStructure`, `useSwapExamItem`, `useExamDuplicates`, `useExamVariants`, `useGenerateExamVariants`, `useDeleteExamVariant`, `useBlueprints`, `useBrandingProfiles`, `useTaxonomyTree`, `useQuestion`, `useQuestions`; `ExportModal`, `QuestionCardBody` |
 | `/collections` | `pages/CollectionsPage/` | `index.ts`, `CollectionsPage.tsx` | `useCollections`, `useCreateCollection`, `useDeleteCollection`, `useBrandingProfiles`; `ExportModal` |
@@ -439,10 +442,11 @@ flowchart TD
   - `access/AccessGateModal.tsx`: `AccessGateModal` (`useAccessStatus`, `useVerifyAccessKey`).
   - `export/ExportModal.tsx`: `ExportModal` (`useBrandingProfiles`, `useStartExport`, `useExportJob`, `useExportLog`, `useJobRecord`, `EventSource`).
   - `figures/`: `safeMathExpr.ts` (`compileMathExpr`, `validateMathExpr`), `VariationTableView.tsx` (`VariationTableView`, `formatVariationToken`), `VariationTableBuilder.tsx` (`VariationTableBuilder`), `FunctionPlot2DView.tsx` (`FunctionPlot2DView`), `FunctionPlot2DBuilder.tsx` (`FunctionPlot2DBuilder`), `TikZEditorModal.tsx` (`TikZEditorModal`).
-  - `layout/AppLayout.tsx`: `AppLayout` (sidebar điều hướng 7 mục + nút khóa phiên khi bật `APP_ACCESS_KEY`).
-  - `math/`: `MathText.tsx` (`MathText`), `ContentBlocksRenderer.tsx` (`ContentBlocksRenderer`).
+  - `layout/AppLayout.tsx`: `AppLayout` (sidebar phân nhóm 4 cụm + mobile drawer + topbar hành động nhanh & chỉ báo OCR/AI + nút khóa phiên khi bật `APP_ACCESS_KEY`).
+  - `math/`: `MathText.tsx` (`MathText`), `ContentBlocksRenderer.tsx` (`ContentBlocksRenderer`), `latexCatalog.ts` (`QUICK_LATEX_ITEMS`, `LATEX_CATEGORIES`, `insertLatexSnippet`, `validateLatexDraft`, `autoFixCommonLatex`), `LatexComposerPanel.tsx` (`LatexComposerPanel`), `LatexComposerModal.tsx` (`LatexComposerModal`), `MathRichTextArea.tsx` (`MathRichTextArea`).
   - `questions/QuestionCardView.tsx`: `QuestionCardBody`.
   - `tables/`: `GroupedStatsTableView.tsx` (`GroupedStatsTableView`), `GroupedStatsTableEditor.tsx` (`GroupedStatsTableEditor`), `GenericTableView.tsx` (`GenericTableView`).
+  - `ui/`: `PageHeader.tsx` (`PageHeader`), `EmptyState.tsx` (`EmptyState`), `StepProgress.tsx` (`StepProgress`), `index.ts`.
 - **API Client, Hooks & Types (`frontend/src/api/`):**
   - `api/client.ts`: `UNAUTHORIZED_EVENT`, `ApiError`, `apiFetch<T>()`.
   - `api/types/` (`index.ts` re-export):

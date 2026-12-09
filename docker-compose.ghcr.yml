@@ -1,0 +1,133 @@
+# Standalone multi-platform Docker Compose (linux/amd64 + linux/arm64)
+# Chạy được độc lập chỉ với 1 file này trên Ubuntu x64/ARM64, macOS Apple Silicon/Intel, hoặc Windows Docker Desktop.
+# Cách chạy nhanh:
+#   docker compose -f docker-compose.ghcr.yml pull
+#   docker compose -f docker-compose.ghcr.yml up -d
+# Mở trình duyệt tại: http://127.0.0.1:8080 (hoặc thay đổi APP_BIND_ADDR=0.0.0.0 & APP_PORT nếu mở qua LAN/VPS).
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-qbank}
+      POSTGRES_USER: ${POSTGRES_USER:-qbank}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qbank_dev_pass}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qbank} -d ${POSTGRES_DB:-qbank}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ${IMAGE_PREFIX:-ghcr.io/phuocntme/quesion-bank}/backend:${IMAGE_TAG:-latest}
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://qbank:qbank_dev_pass@postgres:5432/qbank}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      TASK_EXECUTION_MODE: ${TASK_EXECUTION_MODE:-arq}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      MEDIA_ROOT: ${MEDIA_ROOT:-/data/media}
+      MEDIA_SERVE_MODE: ${MEDIA_SERVE_MODE:-x_accel}
+      TEX_TEMP_DIR: ${TEX_TEMP_DIR:-/tmp/qbank-work}
+      APP_ACCESS_KEY: ${APP_ACCESS_KEY:-}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-dev-secret-change-in-production}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      OCR_SERVICE_URL: ${OCR_SERVICE_URL:-http://ocr-service:8090}
+      OCR_TIMEOUT_SEC: ${OCR_TIMEOUT_SEC:-180}
+      SYMPY_SANDBOX_TIMEOUT_SEC: ${SYMPY_SANDBOX_TIMEOUT_SEC:-3}
+      AI_REQUEST_TIMEOUT_SEC: ${AI_REQUEST_TIMEOUT_SEC:-60}
+    volumes:
+      - media_data:/data/media
+    tmpfs:
+      - /tmp/qbank-work:size=512m,noexec,nosuid,nodev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    image: ${IMAGE_PREFIX:-ghcr.io/phuocntme/quesion-bank}/worker:${IMAGE_TAG:-latest}
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://qbank:qbank_dev_pass@postgres:5432/qbank}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      TASK_EXECUTION_MODE: ${TASK_EXECUTION_MODE:-arq}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      MEDIA_ROOT: ${MEDIA_ROOT:-/data/media}
+      TEX_TEMP_DIR: ${TEX_TEMP_DIR:-/tmp/qbank-work}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-dev-secret-change-in-production}
+      TEX_EXECUTION_MODE: ${TEX_EXECUTION_MODE:-local}
+      XELATEX_BIN: ${XELATEX_BIN:-xelatex}
+      DVISVGM_BIN: ${DVISVGM_BIN:-dvisvgm}
+      PANDOC_BIN: ${PANDOC_BIN:-pandoc}
+      RSVG_CONVERT_BIN: ${RSVG_CONVERT_BIN:-rsvg-convert}
+      OCR_SERVICE_URL: ${OCR_SERVICE_URL:-http://ocr-service:8090}
+      SYMPY_SANDBOX_TIMEOUT_SEC: ${SYMPY_SANDBOX_TIMEOUT_SEC:-3}
+      AI_REQUEST_TIMEOUT_SEC: ${AI_REQUEST_TIMEOUT_SEC:-60}
+    volumes:
+      - media_data:/data/media
+    tmpfs:
+      - /tmp/qbank-work:size=512m,noexec,nosuid,nodev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  ocr-service:
+    image: ${IMAGE_PREFIX:-ghcr.io/phuocntme/quesion-bank}/ocr-service:${IMAGE_TAG:-latest}
+    init: true
+    restart: unless-stopped
+    cpus: ${OCR_CPUS:-2.0}
+    mem_limit: ${OCR_MEM_LIMIT:-2g}
+    environment:
+      OCR_CPU_THREADS: ${OCR_CPU_THREADS:-2}
+      OCR_MAX_PAGES: ${OCR_MAX_PAGES:-120}
+    volumes:
+      - ocr_models_cache:/root/.cache/ocr_models
+      - ocr_runs:/app/runs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    image: ${IMAGE_PREFIX:-ghcr.io/phuocntme/quesion-bank}/frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND_ADDR:-127.0.0.1}:${APP_PORT:-8080}:80"
+    volumes:
+      - media_data:/data/media:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  redis_data:
+  media_data:
+  ocr_models_cache:
+  ocr_runs:

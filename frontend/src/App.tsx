@@ -10,13 +10,16 @@ import { CollectionsPage } from "./pages/CollectionsPage";
 import { ExamDetailPage } from "./pages/ExamDetailPage";
 import { ExamsPage } from "./pages/ExamsPage";
 import { ExportsPage } from "./pages/ExportsPage";
+import { HomePage } from "./pages/HomePage";
 import { ImportStagingPage } from "./pages/ImportStagingPage";
 import { ImportUploadPage } from "./pages/ImportUploadPage";
+import { LatexStudioPage } from "./pages/LatexStudioPage";
 import { OcrWorkbenchPage } from "./pages/OcrWorkbenchPage";
 import { QuestionEditorPage } from "./pages/QuestionEditorPage";
 import { QuestionsPage } from "./pages/QuestionsPage";
 import { TaxonomyPage } from "./pages/TaxonomyPage";
 import { TemplatesPage } from "./pages/TemplatesPage";
+import { UserGuidePage } from "./pages/UserGuidePage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,7 +37,9 @@ export function App() {
         <AccessGateModal />
         <Routes>
           <Route element={<AppLayout />}>
-            <Route path="/" element={<Navigate to="/questions" replace />} />
+            <Route path="/" element={<HomePage />} />
+            <Route path="/guide" element={<UserGuidePage />} />
+            <Route path="/latex" element={<LatexStudioPage />} />
             <Route path="/questions" element={<QuestionsPage />} />
             <Route path="/questions/new" element={<QuestionEditorPage />} />
             <Route path="/questions/:id/edit" element={<QuestionEditorPage />} />
@@ -51,7 +56,7 @@ export function App() {
             <Route path="/branding" element={<BrandingPage />} />
             <Route path="/exports" element={<ExportsPage />} />
             <Route path="/settings/ai" element={<AiSettingsPage />} />
-            <Route path="*" element={<Navigate to="/questions" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>

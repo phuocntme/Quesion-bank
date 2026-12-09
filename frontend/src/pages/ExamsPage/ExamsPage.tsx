@@ -1,5 +1,16 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, Edit2, FileDown, FileText, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
+import {
+  AlertCircle,
+  Edit2,
+  FileDown,
+  FileText,
+  Plus,
+  Search,
+  Shuffle,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   useBlueprints,
@@ -168,9 +179,9 @@ export function ExamsPage() {
         </div>
       ) : filteredExams.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          Chưa có đề thi nào phù hợp. Bấm <strong>Tạo đề thi mới</strong> hoặc tạo nhanh từ{" "}
+          Chưa có đề thi nào phù hợp. Bấm <strong>Tạo đề thi mới</strong> hoặc tạo nhanh khi{" "}
           <Link to="/imports" className="font-medium text-blue-600 hover:underline">
-            Staging Review
+            Nhập từ file Word
           </Link>
           .
         </div>
@@ -218,6 +229,13 @@ export function ExamsPage() {
                 >
                   <Edit2 className="h-3.5 w-3.5" />
                   Chi tiết / Cấu trúc
+                </Link>
+                <Link
+                  to={`/exams/${exam.id}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  <Shuffle className="h-3.5 w-3.5" />
+                  Trộn mã đề
                 </Link>
                 <button
                   type="button"

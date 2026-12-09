@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Download, FileText, X } from "lucide-react";
 import { useExportJobs, useExportLog, useToolchainStatus } from "../../api/hooks";
+import { PageHeader } from "../../components/ui";
 import {
   EXPORT_FORMAT_LABELS,
   EXPORT_MODE_LABELS,
@@ -40,12 +41,11 @@ export function ExportsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">Trung tâm Xuất bản (Exports)</h2>
-        <p className="text-sm text-slate-500">
-          Theo dõi trạng thái TeX Live / Pandoc / rsvg-convert và tải lại các tệp PDF, LaTeX, Word, Excel/CSV đã xuất.
-        </p>
-      </div>
+      <PageHeader
+        icon={<Download className="h-5 w-5" />}
+        title="Xuất PDF / Word & Lịch sử tải"
+        description="Tải lại các tệp PDF in ấn, file Word chỉnh sửa được, gói bài tập hoặc bảng điểm đã tạo."
+      />
 
       <ToolchainStatusBar
         toolchain={toolchain}
