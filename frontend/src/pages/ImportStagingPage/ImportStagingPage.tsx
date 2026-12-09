@@ -385,22 +385,37 @@ export function ImportStagingPage() {
                 <div className="mb-3 space-y-1 rounded-lg border border-orange-200 bg-orange-50 p-2.5">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-orange-900">
                     <Copy className="h-3.5 w-3.5 text-orange-600" />
-                    Cảnh báo nghi trùng lặp với kho ({item.duplicate_candidates_json.length})
+                    Cảnh báo nghi trùng lặp ({item.duplicate_candidates_json.length})
                   </div>
-                  {item.duplicate_candidates_json.map((cand) => (
-                    <div key={cand.question_id} className="flex flex-wrap items-center gap-2 text-xs text-orange-900">
-                      <span className="rounded bg-orange-200 px-1.5 py-0.5 font-mono font-semibold">
-                        {Math.round(cand.similarity * 100)}%
-                      </span>
-                      <Link
-                        to={`/questions/${cand.question_id}/edit`}
-                        className="font-semibold text-blue-700 hover:underline"
+                  {item.duplicate_candidates_json.map((cand, candIdx) => {
+                    const isBatch = cand.source === "batch" || !cand.question_id;
+                    return (
+                      <div
+                        key={`${cand.question_id ?? cand.peer_label ?? "dup"}-${candIdx}`}
+                        className="flex flex-wrap items-center gap-2 text-xs text-orange-900"
                       >
-                        {cand.code || cand.question_id.slice(0, 8)}
-                      </Link>
-                      <span className="truncate text-orange-800">{cand.stem_preview}</span>
-                    </div>
-                  ))}
+                        <span className="rounded bg-orange-200 px-1.5 py-0.5 font-mono font-semibold">
+                          {Math.round(cand.similarity * 100)}%
+                        </span>
+                        <span className="rounded bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-orange-800">
+                          {isBatch ? "Trùng trong cùng tệp" : "Trùng trong kho"}
+                        </span>
+                        {cand.question_id ? (
+                          <Link
+                            to={`/questions/${cand.question_id}/edit`}
+                            className="font-semibold text-blue-700 hover:underline"
+                          >
+                            {cand.code || cand.question_id.slice(0, 8)}
+                          </Link>
+                        ) : (
+                          <span className="font-semibold text-orange-950">
+                            {cand.peer_label || cand.code || "Câu khác trong lô"}
+                          </span>
+                        )}
+                        <span className="truncate text-orange-800">{cand.stem_preview}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 

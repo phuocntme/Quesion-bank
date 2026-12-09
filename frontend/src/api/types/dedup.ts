@@ -1,9 +1,11 @@
 export type MatchKind = "exact" | "near_duplicate" | "semantic";
 
 export interface DuplicateCandidateOut {
-  question_id: string;
+  question_id?: string | null;
   code?: string | null;
-  question_type: string;
+  question_type?: string;
+  source?: "bank" | "batch" | string;
+  peer_label?: string | null;
   similarity: number;
   match_kind: MatchKind;
   stem_preview: string;

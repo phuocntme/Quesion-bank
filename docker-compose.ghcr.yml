@@ -33,7 +33,8 @@ services:
       retries: 10
 
   backend:
-    image: ${IMAGE_PREFIX:-ghcr.io/phuocntme/quesion-bank}/backend:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/phuocntme/quesion-bank}/worker:${IMAGE_TAG:-latest}
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     init: true
     restart: unless-stopped
     environment:
@@ -47,6 +48,11 @@ services:
       APP_ACCESS_KEY: ${APP_ACCESS_KEY:-}
       APP_SECRET_KEY: ${APP_SECRET_KEY:-dev-secret-change-in-production}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TEX_EXECUTION_MODE: ${TEX_EXECUTION_MODE:-local}
+      XELATEX_BIN: ${XELATEX_BIN:-xelatex}
+      DVISVGM_BIN: ${DVISVGM_BIN:-dvisvgm}
+      PANDOC_BIN: ${PANDOC_BIN:-pandoc}
+      RSVG_CONVERT_BIN: ${RSVG_CONVERT_BIN:-rsvg-convert}
       OCR_SERVICE_URL: ${OCR_SERVICE_URL:-http://ocr-service:8090}
       OCR_TIMEOUT_SEC: ${OCR_TIMEOUT_SEC:-180}
       SYMPY_SANDBOX_TIMEOUT_SEC: ${SYMPY_SANDBOX_TIMEOUT_SEC:-3}

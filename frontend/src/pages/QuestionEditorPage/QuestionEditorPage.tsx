@@ -626,17 +626,26 @@ export function QuestionEditorPage() {
               Đóng
             </button>
           </div>
-          {dupCandidates.map((cand) => (
-            <div key={cand.question_id} className="flex flex-wrap items-center gap-2 text-xs text-orange-900">
+          {dupCandidates.map((cand, idx) => (
+            <div
+              key={`${cand.question_id ?? cand.peer_label ?? "dup"}-${idx}`}
+              className="flex flex-wrap items-center gap-2 text-xs text-orange-900"
+            >
               <span className="rounded bg-orange-200 px-1.5 py-0.5 font-mono font-semibold">
                 {Math.round(cand.similarity * 100)}% ({cand.match_kind})
               </span>
-              <Link
-                to={`/questions/${cand.question_id}/edit`}
-                className="font-semibold text-blue-700 hover:underline"
-              >
-                {cand.code || cand.question_id.slice(0, 8)}
-              </Link>
+              {cand.question_id ? (
+                <Link
+                  to={`/questions/${cand.question_id}/edit`}
+                  className="font-semibold text-blue-700 hover:underline"
+                >
+                  {cand.code || cand.question_id.slice(0, 8)}
+                </Link>
+              ) : (
+                <span className="font-semibold text-orange-950">
+                  {cand.peer_label || cand.code || "Nghi trùng"}
+                </span>
+              )}
               <span className="truncate">{cand.stem_preview}</span>
             </div>
           ))}

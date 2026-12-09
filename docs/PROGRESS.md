@@ -33,6 +33,11 @@
   - `latexCatalog.ts` & `LatexComposerPanel.tsx`: đặt con trỏ sau dấu `$` / `$$` đóng khi chèn từ form nhanh (`placeCursorAfterClosing`), cảnh báo khi quên bọc `$...$` (`unwrapped_math`), `autoFixCommonLatex` tự đóng `$` lẻ ở cuối & bọc toán tử `<=`/`>=`/`!=`/`->`/`+-`, làm rõ nút tab đang bật.
   - Việt hóa sạch nhãn kỹ thuật (`ContentBlock[]`, `blueprint`, `Staging Review`, `Seed`, `Sandbox`) trên `QuestionEditorPage`, `ImportUploadPage`, `TemplatesPage`, `ExportsPage` (`ToolchainStatusBar` thu gọn chi tiết kỹ thuật theo mặc định); bổ sung từ khóa `"trộn đề"` ở `UserGuidePage/guideData.ts`; thêm nút lối tắt `Trộn mã đề` trên `ExamsPage` và giữ gọn 2 nút Hero trên `HomePage`.
 
+- **Sửa lỗi trắng màn hình trang duyệt OCR (`/imports/:jobId`) & Toolchain Docker GHCR (2026-12-09):**
+  - `ImportStagingPage.tsx`, `QuestionEditorPage.tsx` & `api/types/dedup.ts`: Xử lý an toàn ứng viên trùng lặp nội bộ lô (`source: "batch"`, `question_id: null`, `peer_label`) không gọi `.slice()` trên `null`; bổ sung `ErrorBoundary.tsx` bọc `<Routes>` ở `App.tsx`; thêm test hồi quy `ImportStagingPage.test.tsx`.
+  - `docker-compose.ghcr.yml`: Cho service `backend` dùng chung image `worker:latest` (đã có đủ `xelatex`, `dvisvgm`, `pandoc`, `rsvg-convert`) để `ToolchainStatusBar` trên `/exports` và preview TikZ hoạt động đồng bộ khi self-host.
+  - Kiểm thử Frontend: `tsc -b --noEmit` (`0` lỗi), `eslint .` (`0` lỗi), `vitest run` (**`13 files / 38 passed`**), `vite build` (`1747` modules), `0` vi phạm phân tầng.
+
 ## Decisions & Gotchas
 - **Frontend CLI (`pnpm` 9.15.9 & `tsconfig`):** Luôn chạy `cd frontend && pnpm vitest run` (không dùng `pnpm -C`/`pnpm --dir`) và `pnpm exec tsc -b --noEmit`.
 - **Database Schema (`0003_phase3_phase4_core`):** Hệ thống hiện có **`22` bảng**; không chỉnh sửa các migration đã phát hành (`0001`, `0002`, `0003`).

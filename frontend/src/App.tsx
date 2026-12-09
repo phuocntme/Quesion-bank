@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AccessGateModal } from "./components/access/AccessGateModal";
 import { AppLayout } from "./components/layout/AppLayout";
+import { ErrorBoundary } from "./components/ui";
 import { AiSettingsPage } from "./pages/AiSettingsPage";
 import { BlueprintsPage } from "./pages/BlueprintsPage";
 import { BrandingPage } from "./pages/BrandingPage";
@@ -35,30 +36,32 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AccessGateModal />
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/guide" element={<UserGuidePage />} />
-            <Route path="/latex" element={<LatexStudioPage />} />
-            <Route path="/questions" element={<QuestionsPage />} />
-            <Route path="/questions/new" element={<QuestionEditorPage />} />
-            <Route path="/questions/:id/edit" element={<QuestionEditorPage />} />
-            <Route path="/imports" element={<ImportUploadPage />} />
-            <Route path="/imports/:jobId" element={<ImportStagingPage />} />
-            <Route path="/ocr" element={<OcrWorkbenchPage />} />
-            <Route path="/taxonomy" element={<TaxonomyPage />} />
-            <Route path="/blueprints" element={<BlueprintsPage />} />
-            <Route path="/templates" element={<TemplatesPage />} />
-            <Route path="/exams" element={<ExamsPage />} />
-            <Route path="/exams/:id" element={<ExamDetailPage />} />
-            <Route path="/collections" element={<CollectionsPage />} />
-            <Route path="/collections/:id" element={<CollectionDetailPage />} />
-            <Route path="/branding" element={<BrandingPage />} />
-            <Route path="/exports" element={<ExportsPage />} />
-            <Route path="/settings/ai" element={<AiSettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+        <ErrorBoundary>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/guide" element={<UserGuidePage />} />
+              <Route path="/latex" element={<LatexStudioPage />} />
+              <Route path="/questions" element={<QuestionsPage />} />
+              <Route path="/questions/new" element={<QuestionEditorPage />} />
+              <Route path="/questions/:id/edit" element={<QuestionEditorPage />} />
+              <Route path="/imports" element={<ImportUploadPage />} />
+              <Route path="/imports/:jobId" element={<ImportStagingPage />} />
+              <Route path="/ocr" element={<OcrWorkbenchPage />} />
+              <Route path="/taxonomy" element={<TaxonomyPage />} />
+              <Route path="/blueprints" element={<BlueprintsPage />} />
+              <Route path="/templates" element={<TemplatesPage />} />
+              <Route path="/exams" element={<ExamsPage />} />
+              <Route path="/exams/:id" element={<ExamDetailPage />} />
+              <Route path="/collections" element={<CollectionsPage />} />
+              <Route path="/collections/:id" element={<CollectionDetailPage />} />
+              <Route path="/branding" element={<BrandingPage />} />
+              <Route path="/exports" element={<ExportsPage />} />
+              <Route path="/settings/ai" element={<AiSettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   );
