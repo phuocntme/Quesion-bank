@@ -52,6 +52,7 @@ from app.schemas import (
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_INDEX = BASE_DIR / "static" / "index.html"
 SESSION_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{4,64}$")
+_FIGURE_PLACEHOLDER_RE = re.compile(r"<!--\s*\[Vùng hình vẽ[^\n]*?\]\s*-->")
 
 settings = get_settings()
 engines = LightweightOcrEngines(settings)
@@ -274,6 +275,12 @@ async def ocr_full_page(
 ) -> PageOcrOut:
     sdir = _session_dir(session_id)
     meta = _load_session_meta(sdir)
+    auto_prefix = f"page_{page_no}_auto_fig_"
+    retained_figs = [
+        f
+        for f in (meta.get("figures") or [])
+        if isinstance(f, dict) and not str(f.get("filename", "")).startswith(auto_prefix)
+    ]
 
     def _run() -> PageOcrOut:
         hd_img = _ensure_hd_page_image(sdir, meta, page_no)
@@ -304,6 +311,48 @@ async def ocr_full_page(
             final_text = pp.cleaned_markdown
             changes_applied = pp.changes_applied
 
+        # Auto-crop detected figure blocks at HD (300-DPI) resolution and link into Markdown
+        auto_figs: list[FigureOut] = []
+        next_idx = max((int(f.get("index", 0)) for f in retained_figs), default=0) + 1
+        hd_w, hd_h = hd_img.size
+        if hd_w > 0 and hd_h > 0:
+            for blk in blocks:
+                if blk.label != "figure" or not blk.bbox or len(blk.bbox) != 4:
+                    continue
+                bx1, by1, bx2, by2 = blk.bbox
+                if bx2 <= bx1 or by2 <= by1:
+                    continue
+                cx1 = max(0, int(bx1) - 8)
+                cy1 = max(0, int(by1) - 8)
+                cx2 = min(hd_w, int(bx2) + 8)
+                cy2 = min(hd_h, int(by2) + 8)
+                if cx2 - cx1 < 12 or cy2 - cy1 < 12:
+                    continue
+                cropped = hd_img.crop((cx1, cy1, cx2, cy2))
+                fig_name = f"page_{page_no}_auto_fig_{next_idx}.png"
+                cropped.save(sdir / fig_name, format="PNG")
+                fig_url = f"/api/sessions/{session_id}/files/{fig_name}"
+                fig = FigureOut(
+                    index=next_idx,
+                    filename=fig_name,
+                    url=fig_url,
+                    bbox_norm=[
+                        round(cx1 / hd_w, 4),
+                        round(cy1 / hd_h, 4),
+                        round(cx2 / hd_w, 4),
+                        round(cy2 / hd_h, 4),
+                    ],
+                    width=cropped.width,
+                    height=cropped.height,
+                )
+                auto_figs.append(fig)
+                img_md = f"![Hình {next_idx}]({fig_url})"
+                if _FIGURE_PLACEHOLDER_RE.search(final_text):
+                    final_text = _FIGURE_PLACEHOLDER_RE.sub(img_md, final_text, count=1)
+                else:
+                    final_text = f"{final_text.rstrip()}\n\n{img_md}".strip()
+                next_idx += 1
+
         overlay = engines.draw_layout_overlay(
             display_img, blocks, scale_from_size=hd_img.size
         )
@@ -319,6 +368,7 @@ async def ocr_full_page(
             changes_applied=changes_applied,
             layout_image_url=layout_url,
             blocks=blocks,
+            auto_cropped_figures=auto_figs,
         )
 
     out = await asyncio.to_thread(_run)
@@ -327,6 +377,19 @@ async def ocr_full_page(
         if p.get("page_number") == page_no:
             p["layout_image_url"] = out.layout_image_url
             p["blocks"] = [b.model_dump(mode="json") for b in out.blocks]
+
+    meta["figures"] = retained_figs + [f.model_dump(mode="json") for f in out.auto_cropped_figures]
+    page_mds = dict(meta.get("page_markdowns") or {})
+    page_mds[str(page_no)] = out.text
+    meta["page_markdowns"] = page_mds
+    ordered_pages = sorted(
+        page_mds.keys(),
+        key=lambda k: int(k) if k.isdigit() else 999999,
+    )
+    combined_md = "\n\n".join(page_mds[k] for k in ordered_pages if str(page_mds[k]).strip())
+    meta["markdown"] = combined_md
+    (sdir / "result.md").write_text(combined_md, encoding="utf-8")
+
     _save_session_meta(sdir, meta)
     return out
 

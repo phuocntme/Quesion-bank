@@ -1,6 +1,6 @@
 # Tiến độ bàn giao — Question Bank
 
-> Cập nhật: 2026-12-08 · Môi trường: Ubuntu host (Cách C) + `qbank-dev-pg` (`127.0.0.1:5432`) + `qbank-dev-tex` (`--network none`) + `qbank-ocr-service` (`127.0.0.1:8090`).
+> Cập nhật: 2026-12-10 · Môi trường: Ubuntu host (Cách C) + `qbank-dev-pg` (`127.0.0.1:5432`) + `qbank-dev-tex` (`--network none`) + `qbank-ocr-service` (`127.0.0.1:8090`).
 
 ## Done
 - **Phase 1 & Phase 2 (Core, DOCX Ingestion, Vector Figures, Publishing):** Migration `0001_initial_core` + `0002_phase2_publishing` (`19` bảng DB), DOCX ingestion 2 luồng, đồ họa BBT/2D/TikZ, và xuất PDF/TEX/DOCX/XLSX/CSV.
@@ -38,7 +38,19 @@
   - `docker-compose.ghcr.yml`: Cho service `backend` dùng chung image `worker:latest` (đã có đủ `xelatex`, `dvisvgm`, `pandoc`, `rsvg-convert`) để `ToolchainStatusBar` trên `/exports` và preview TikZ hoạt động đồng bộ khi self-host.
   - Kiểm thử Frontend: `tsc -b --noEmit` (`0` lỗi), `eslint .` (`0` lỗi), `vitest run` (**`13 files / 38 passed`**), `vite build` (`1747` modules), `0` vi phạm phân tầng.
 
+- **Tái thiết kế Luồng Import Tài liệu Thống nhất Split-Screen (`/import` — 2026-12-09):**
+  - **Sửa triệt để OCR Service (`ocr-service/`):** `ocr_full_page` tự động cắt hình 300-DPI từ các block `figure` (`page_{page_no}_auto_fig_{idx}.png`), thay placeholder `<!-- [Vùng hình vẽ ...] -->` bằng link ảnh thật, và lưu `page_markdowns` / `markdown` / `result.md` ngay khi xong lần 1 (`13 passed` trong container `ocr-service`).
+  - **Mở rộng Backend (`backend/app/`):** Thêm `services/ingestion/tex_parser.py` (`.tex` `ex_test` & LaTeX chuẩn), nâng cấp `services/ocr/markdown_importer.py` hỗ trợ cả ảnh `/media/*` dán clipboard, thêm `services/imports/unified_service.py` + 3 route tĩnh (`/api/imports/{convert-document, preview-markdown, direct-commit}`) đặt trước `/{job_id}` (`ruff` sạch, `0` vi phạm AST, `81` OpenAPI paths, `54 passed / 13 skipped` khi PG test DB chưa bật).
+  - **Giao diện 3 cột tối giản `/import` (`frontend/src/`):** Thiết kế lại theo đúng quy trình `1. Trang OCR | 2. Sửa Template từng câu | 3. Xem trước Final` (`OcrSourceColumn.tsx`, `QuestionTemplateEditorColumn.tsx`, `EssayTemplateEditor.tsx`, `BlockFramesEditor.tsx`, `QuestionFinalPreviewColumn.tsx`, `draftHelpers.ts`); hỗ trợ cả **Trắc nghiệm độc lập** lẫn **Bài Tự luận nhiều ý liên hoàn** (`Đề dẫn chung + các ý a), b), c)... có đề/hình/bảng/lời giải/điểm/biểu điểm riêng`, nút `→ Thành ý của Bài trước`, `Cắt OCR vào ý này`), tự nối câu vắt qua nhiều trang (`stitchPageTexts` + `Gộp vào câu trước`), xem preview realtime qua `QuestionCardBody` và xác nhận 1 nút nhập thẳng vào Kho đề.
+  - **Kiểm thử:** Backend `test_unified_import.py` (**`3 passed`**, có Postgres DB test); Frontend `tsc -b --noEmit` (`0` lỗi), `eslint .` (`0` lỗi), `vitest run` (**`17 files / 48 tests passed`**), `vite build` sạch, `0` vi phạm phân tầng.
+- **Cải tiến nhận diện Tự luận, vá lỗi parser `$$`/`%`, kích hoạt cắt hình 300-DPI & OCR khoảng trang (`/import` — 2026-12-10):**
+  - Backend: Nâng cấp `segmenter.py` (`detect_part_header` hỗ trợ `PHẦN II. TỰ LUẬN`, `PHẦN B. TỰ LUẬN`, `TỰ LUẬN`, `Bài N.`, điểm `(X điểm)` đầu/cuối dòng, ý phụ `a)-f)`/`1)-N)` và `essay_sub_solutions`); cập nhật `matcher.py` ghép lời giải từng ý & fallback `("I", q_num)` cho bài không có header `PHẦN`; sửa `markdown_importer.py` tách `$$` cuối dòng có chữ dẫn (`Độ dài (m)   $$` + `\begin{array}`) và chặn vòng lặp `$$ ... $$` trước ranh giới `PHẦN`/`Câu`/`Bài` + tự escape `%` → `\%` trong toán; đồng bộ `unified_service.py` (`serialize_parsed_result_to_markdown` xuất `sub_questions`).
+  - OCR Service: Rebuild `qbank-ocr-service` (`docker compose -f ocr-service/docker-compose.yml up -d --build`) để chạy code tự động cắt hình 300-DPI (`auto_cropped_figures`).
+  - Frontend: `MathText.tsx` tự escape `%` chưa escape trước khi render KaTeX; `OcrSourceColumn.tsx` & `UnifiedImportPage.tsx` thêm thanh chọn khoảng trang (`Từ trang — Đến trang` → `OCR khoảng này`), đánh số `+ Tự luận` theo từng Phần (`getNextQuestionNumberForType`), và cảnh báo xác nhận 2 bước trước khi lưu nếu còn lỗi cặp `$` / `$$` (`draftHelpers.ts`).
+  - Kiểm thử: `ruff` sạch (`166` file), `pytest backend/tests/{imports,ingestion,ocr}` (**`26 passed`**); Frontend `tsc -b --noEmit`, `eslint .`, `vitest run` (**`17 files / 49 passed`**), `vite build`, `0` vi phạm phân tầng. Kiểm thử trực tiếp PDF mẫu trang 3–6 trên trình duyệt tách đủ **21/21 câu** (12 MCQ + 2 Đúng/Sai + 4 Trả lời ngắn + **3 Tự luận `PHẦN IV`**), 4 ảnh cắt tự động 300-DPI (`200 OK`), `0` lỗi `.katex-error`.
+
 ## Decisions & Gotchas
+- **`qbank-ocr-service` & Vite HMR:** Container `qbank-ocr-service` không bind-mount mã nguồn host — sửa `ocr-service/` phải chạy `docker compose -f ocr-service/docker-compose.yml up -d --build`; sau khi sửa prop cha–con Frontend hoặc restart `qbank-ocr-service`, cần `F5` tải lại tab trình duyệt để tránh cache HMR / `useOcrHealth`.
 - **Frontend CLI (`pnpm` 9.15.9 & `tsconfig`):** Luôn chạy `cd frontend && pnpm vitest run` (không dùng `pnpm -C`/`pnpm --dir`) và `pnpm exec tsc -b --noEmit`.
 - **Database Schema (`0003_phase3_phase4_core`):** Hệ thống hiện có **`22` bảng**; không chỉnh sửa các migration đã phát hành (`0001`, `0002`, `0003`).
 - **Git Ownership:** Mã nguồn thuộc user `phuoc`; **tuyệt đối không** `git commit` bằng `root`.

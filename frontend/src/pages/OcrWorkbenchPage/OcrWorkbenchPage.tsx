@@ -34,7 +34,7 @@ import { LatexComposerModal } from "../../components/math/LatexComposerModal";
 import { MathText } from "../../components/math/MathText";
 import { PageHeader, StepProgress } from "../../components/ui";
 import { OCR_ENGINE_LABELS } from "../../utils/labels";
-import { type NormalizedBox, RegionCropCanvas } from "./RegionCropCanvas";
+import { type NormalizedBox, RegionCropCanvas } from "../../components/ocr/RegionCropCanvas";
 
 export function OcrWorkbenchPage() {
   const navigate = useNavigate();

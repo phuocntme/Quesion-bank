@@ -22,22 +22,22 @@ import {
 
 const quickActions = [
   {
-    to: "/imports",
-    title: "Nhập từ file Word (.docx)",
+    to: "/import",
+    title: "Nhập tài liệu (Word / PDF / Ảnh / .tex)",
     description:
-      "Tải lên file đề và file đáp án (hoặc 1 file gộp). Hệ thống tự đổi công thức Word sang LaTeX và lọc ảnh trùng.",
+      "Thả 1 tệp bất kỳ để chuyển sang LaTeX, xem trước 2 cột, cắt/dán ảnh 300-DPI và lưu thẳng vào Kho.",
     icon: FileUp,
     accent: "bg-blue-50 text-blue-700 ring-blue-100",
-    cta: "Tải file Word lên",
+    cta: "Mở Không gian Nhập tài liệu",
   },
   {
-    to: "/ocr",
-    title: "Quét PDF hoặc Ảnh chụp (OCR)",
+    to: "/import",
+    title: "Quét PDF & Cắt hình thông minh (OCR)",
     description:
-      "Nhận diện đề thi từ bản scan PDF hoặc ảnh chụp điện thoại, khoanh vùng cắt hình minh họa sắc nét 300 DPI.",
+      "Nhận diện công thức Toán Việt, tự động cắt hình vẽ 300-DPI và chèn ảnh trực tiếp vào đúng câu hỏi.",
     icon: ScanText,
     accent: "bg-indigo-50 text-indigo-700 ring-indigo-100",
-    cta: "Mở OCR PDF / Ảnh",
+    cta: "Quét PDF / Ảnh ngay",
   },
   {
     to: "/questions/new",
@@ -188,7 +188,7 @@ export function HomePage() {
             const Icon = card.icon;
             return (
               <Link
-                key={card.to}
+                key={card.title}
                 to={card.to}
                 className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
               >

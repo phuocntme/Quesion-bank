@@ -51,6 +51,7 @@ Follow this checklist whenever Frontend code (`frontend/src/`) is modified.
 
 4. **Sync Docs & Restore File Ownership**
    - If routes, pages, or shared UI components were added/removed, update `docs/ARCHITECTURE_MAP.md` and `docs/PROGRESS.md`.
+   - **Live Browser QA Note (Vite HMR & Container Restarts):** After changing props between parent/child components (e.g. `UnifiedImportPage` ↔ `OcrSourceColumn`) or restarting `qbank-ocr-service`, hard-refresh (`F5`) the open browser tab before live testing so stale HMR parent modules or cached health queries do not cause false runtime errors.
    - When running in a `root` session on the Ubuntu host, restore ownership before finishing:
    ```bash
    chown -R phuoc:phuoc /home/phuoc/Question-bank/frontend /home/phuoc/Question-bank/docs

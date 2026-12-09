@@ -18,6 +18,8 @@ Môi trường dev hiện tại chạy Backend & Frontend trực tiếp trên Ub
 ```bash
 # Kiểm tra 3 container nền đang chạy
 docker ps --filter name=qbank-
+# Rebuild & khởi động lại OCR container khi sửa mã nguồn trong ocr-service/ (không bind-mount host; giữ nguyên named volumes)
+docker compose -f ocr-service/docker-compose.yml up -d --build
 
 # Backend dev server (chạy trong backend/ hoặc truyền PYTHONPATH=backend)
 cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000
@@ -104,6 +106,7 @@ Kiến trúc mã nguồn tuân thủ đồ thị phụ thuộc 1 chiều (**0 ch
    - Thành phần dùng chung nhiều trang đặt tại `src/components/<group>/` (không được import từ `src/pages/`).
    - Mỗi màn hình đặt gọn trong `src/pages/<PageName>/` kèm `index.ts` và các subcomponent/helper nội bộ trang; **tuyệt đối không** import chéo giữa `pages/A/` và `pages/B/`.
    - **Chuẩn Low-Tech UX & Trợ lý LaTeX:** Tái sử dụng `components/ui/` (`PageHeader`, `EmptyState`, `StepProgress`) cho khung trang nhất quán; dùng `MathRichTextArea` hoặc nút mở `LatexComposerModal` cho mọi ô nhập có công thức toán (không dùng `<textarea>` thô); mọi vùng nhập JSON kỹ thuật phải đặt trong accordion thu gọn mặc định đóng (*"Tùy chỉnh nâng cao (JSON)"*).
+   - **Luồng nhập tài liệu hợp nhất (`/import`):** Thiết kế 3 cột (`1. Trang OCR | 2. Sửa Template từng câu | 3. Xem trước Final`), tự nhận diện PDF/Ảnh/`.docx`/`.tex`, nạp đủ trang PDF + cho phép OCR theo khoảng trang, hỗ trợ riêng template Tự luận nhiều ý (`sub_questions`), đánh số câu mới theo từng Phần (`I–IV`), và cảnh báo xác nhận nếu còn câu lệch dấu `$` / `$$`.
    - Đăng ký route tại `src/App.tsx` (và mục điều hướng tại `src/components/layout/AppLayout.tsx` nếu là trang chính).
 3. **Kiểm thử:** Chạy đủ `cd frontend && pnpm exec tsc -b --noEmit && pnpm lint && pnpm vitest run && pnpm build`.
 
@@ -142,7 +145,9 @@ git push origin main
    - Ràng buộc điểm số & định dạng (vd. preset **`cv_7991_thpt`**: MCQ `0,25đ`, Đúng/Sai lũy tiến `0,1/0,25/0,5/1,0`, Trả lời ngắn `0,5đ` dấu `,` tối đa `4` ô ký tự, Tự luận `3,0đ`) thuộc về `exam_blueprints.scoring_policy_json` & `validation_profile_json`.
 2. **Taxonomy không seed cứng:** Không seed sẵn cây sách giáo khoa; giáo viên tự tạo/quản lý cây phân loại vô cấp.
 3. **Nội dung đa khối (`ContentBlock[]`):** Gồm `rich_text` (Markdown + LaTeX), `grouped_stats_table` (hỗ trợ `orientation: horizontal | vertical`, tần số tương đối `%`, cột tổng `summary_label`, nhóm đóng/mở `[a; b]` & `[a; b)`), `generic_table` dự phòng, và `figure_ref` (5 `asset_kind`: `variation_table`, `function_plot_2d`, `tikz`, `svg`, `image` + `placement: center | right_beside`).
-4. **DOCX Ingestion 2 luồng:** Hỗ trợ cả **2 file riêng biệt** (Đề + Đáp án/Lời giải) và **1 file gộp** (như `example-data/`). Duyệt node XML theo đúng thứ tự (`w:r`, `m:oMath`, `w:drawing`, `w:tbl`) — **không** dùng `paragraph.text` thuần; gắn cảnh báo `<w:object>` (MathType/OLE cũ); khử trùng lặp ảnh bằng SHA-256. **Không** bundle file XSLT độc quyền của Microsoft Office (`OMML2MML.XSL` / `MML2OMML.XSL`). *(Ưu tiên đầu sau MVP: parser `.tex` `ex_test` giữ nguyên TikZ gốc.)*
+4. **Ingestion hợp nhất (`.docx` / `.tex` / OCR Markdown):**
+   - **DOCX 2 luồng:** Hỗ trợ **2 file riêng biệt** (Đề + Đáp án/Lời giải) và **1 file gộp** (như `example-data/`); duyệt node XML theo đúng thứ tự (`w:r`, `m:oMath`, `w:drawing`, `w:tbl`, không dùng `paragraph.text` thuần), cảnh báo `<w:object>`, khử trùng lặp ảnh bằng SHA-256, **không** bundle file XSLT độc quyền của Microsoft (`OMML2MML.XSL` / `MML2OMML.XSL`).
+   - **`.tex` & OCR Markdown / Tự luận:** Hỗ trợ `.tex` (`ex_test`); nhận diện Tự luận theo từ khóa `TỰ LUẬN` (`PHẦN II. TỰ LUẬN`, `PHẦN B. TỰ LUẬN`, `TỰ LUẬN`) và `Bài N.` / `(X điểm)` kèm các ý phụ `a)-f)`, `1)-N)`; vòng gom `$$ ... $$` nhiều dòng phải tách `$$` cuối dòng có chữ dẫn và dừng trước tiêu đề `PHẦN`/`Câu`/`Bài`; tự escape `%` chưa escape thành `\%` trong khối toán (`markdown_importer.py` và `MathText.tsx`).
 5. **Quy tắc `XeLaTeX` & dàn trang in:**
    - **Cấm** nạp `\usepackage[utf8]{vietnam}` hoặc `\usepackage[T5]{fontenc}` dưới `XeLaTeX` (PDF mẫu dùng `pdfTeX`). Bắt buộc dùng `\usepackage{fontspec}` + phông OpenType tiếng Việt (**`TeX Gyre Termes`** từ `fonts-texgyre` mặc định chuẩn đề thi VN, hoặc `NewComputerModern`/`STIX Two`/`Libertinus`) + `amsmath/amssymb` (tránh xung đột `tkz-tab`).
    - Preview TikZ dùng `xelatex -no-pdf` → `dvisvgm --no-fonts`.

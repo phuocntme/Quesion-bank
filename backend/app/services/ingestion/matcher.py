@@ -75,11 +75,21 @@ def _reconcile_exam(
     drafts: list[ParsedQuestionDraft] = []
     idx = start_item_index
 
+    exam_keys = {(eq.part_label, eq.question_number) for eq in exam_qs}
+
     for eq in exam_qs:
         key = (eq.part_label, eq.question_number)
-        sol = sol_map.get(key)
+        sol_key = key
+        sol = sol_map.get(sol_key)
+        if sol is None and eq.question_type == "essay":
+            fallback_key = ("I", eq.question_number)
+            if fallback_key not in exam_keys:
+                cand = sol_map.get(fallback_key)
+                if cand is not None:
+                    sol = cand
+                    sol_key = fallback_key
         if sol is not None:
-            used_sols.add(key)
+            used_sols.add(sol_key)
         ak_val = answer_keys.get(key)
 
         payload = copy.deepcopy(eq.payload_json)
@@ -155,6 +165,11 @@ def _reconcile_exam(
                     match_status = "missing_solution"
 
         elif eq.question_type == "essay":
+            if sol is not None and sol.essay_sub_solutions:
+                for sub in payload.get("sub_questions", []):
+                    sub_key = str(sub.get("key", "")).lower()
+                    if sub_key in sol.essay_sub_solutions:
+                        sub["solution_blocks"] = copy.deepcopy(sol.essay_sub_solutions[sub_key])
             if sol is None or not solution_blocks:
                 match_status = "missing_solution"
 

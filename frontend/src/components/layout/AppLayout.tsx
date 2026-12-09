@@ -12,7 +12,6 @@ import {
   Menu,
   Palette,
   Plus,
-  ScanText,
   Sigma,
   SlidersHorizontal,
   Sparkles,
@@ -52,8 +51,7 @@ const navGroups: NavGroup[] = [
     title: "Ngân hàng câu hỏi",
     items: [
       { to: "/questions", label: "Kho câu hỏi", icon: BookOpen },
-      { to: "/imports", label: "Nhập từ file Word", icon: FileUp },
-      { to: "/ocr", label: "Quét PDF / Ảnh OCR", icon: ScanText },
+      { to: "/import", label: "Nhập tài liệu", icon: FileUp },
       { to: "/taxonomy", label: "Cây phân loại", icon: FolderTree },
     ],
   },

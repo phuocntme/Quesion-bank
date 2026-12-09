@@ -60,7 +60,7 @@ def parse_page_range(spec: str | None, total_pages: int, max_pages: int) -> list
 
     cleaned = (spec or "").strip()
     if not cleaned:
-        default_end = min(total_pages, 2, max_pages)
+        default_end = min(total_pages, max_pages)
         return list(range(1, default_end + 1))
 
     pages: list[int] = []
@@ -126,7 +126,7 @@ def inspect_upload(data: bytes, filename: str) -> dict:
                 page.close()
         finally:
             pdf.close()
-        suggested_end = min(total_pages, 2)
+        suggested_end = min(total_pages, 120)
         suggested_pages = "1" if suggested_end == 1 else f"1-{suggested_end}"
         return {
             "filename": filename,

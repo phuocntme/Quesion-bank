@@ -43,3 +43,87 @@ export interface ImportItem {
   created_at: string;
   updated_at: string;
 }
+
+export interface UnifiedAsset {
+  asset_id: string;
+  url: string;
+  filename: string;
+  mime_type?: string | null;
+  width_px?: number | null;
+  height_px?: number | null;
+}
+
+export interface UnifiedConvertResponse {
+  file_type: "docx" | "tex";
+  filename: string;
+  markdown: string;
+  raw_source?: string | null;
+  assets: UnifiedAsset[];
+  summary: Record<string, unknown>;
+}
+
+export interface UnifiedPreviewRequest {
+  markdown: string;
+  ocr_session_id?: string | null;
+  validation_profile_code?: string;
+  source_label?: string | null;
+}
+
+export interface UnifiedPreviewItem {
+  item_index: number;
+  exam_index: number;
+  part_label: string;
+  question_number: number;
+  question_type: QuestionType;
+  cognitive_level: CognitiveLevel;
+  stem_blocks: ContentBlock[];
+  payload_json: Record<string, unknown>;
+  solution_blocks: ContentBlock[];
+  source_label?: string | null;
+  match_status: string;
+  warnings_json: QAWarning[];
+  duplicate_candidates_json?: DuplicateCandidateOut[];
+}
+
+export interface UnifiedPreviewResponse {
+  total_items: number;
+  clean_items: number;
+  warning_items: number;
+  items: UnifiedPreviewItem[];
+  summary: Record<string, unknown>;
+}
+
+export interface DirectCommitItemInput {
+  item_index: number;
+  exam_index: number;
+  part_label: string;
+  question_number: number;
+  question_type: QuestionType;
+  cognitive_level: CognitiveLevel;
+  stem_blocks: ContentBlock[];
+  payload_json: Record<string, unknown>;
+  solution_blocks: ContentBlock[];
+  source_label?: string | null;
+  match_status: string;
+  warnings_json: QAWarning[];
+  taxonomy_node_ids: string[];
+  tag_names: string[];
+}
+
+export interface DirectCommitRequest {
+  filename: string;
+  mode: "docx" | "tex" | "ocr_markdown" | "unified_markdown";
+  validation_profile_code: string;
+  markdown: string;
+  ocr_session_id?: string | null;
+  items: DirectCommitItemInput[];
+  create_exam: boolean;
+  exam_title?: string | null;
+}
+
+export interface DirectCommitResponse {
+  import_job_id: string;
+  created_count: number;
+  question_ids: string[];
+  exam_id?: string | null;
+}

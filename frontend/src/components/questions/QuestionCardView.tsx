@@ -97,20 +97,42 @@ export function QuestionCardBody({
       )}
 
       {questionType === "essay" && Array.isArray(essay.sub_questions) && essay.sub_questions.length > 0 && (
-        <div className="space-y-1.5">
-          {essay.sub_questions.map((sub) => (
-            <div key={sub.key} className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-              <span className="font-semibold text-blue-800">{sub.key})</span>
-              <div className="min-w-0 flex-1">
-                <ContentBlocksRenderer blocks={sub.prompt_blocks} />
+        <div className="space-y-2">
+          {essay.sub_questions.map((sub) => {
+            const hasSubSol =
+              showSolution &&
+              ((sub.solution_blocks && sub.solution_blocks.length > 0) ||
+                Boolean(sub.rubric_notes?.trim()));
+            return (
+              <div key={sub.key} className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm">
+                <div className="flex items-start gap-2">
+                  <span className="font-bold text-blue-800">{sub.key})</span>
+                  <div className="min-w-0 flex-1">
+                    <ContentBlocksRenderer blocks={sub.prompt_blocks} />
+                  </div>
+                  {sub.points != null && (
+                    <span className="shrink-0 rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
+                      {String(sub.points).replace(".", ",")} điểm
+                    </span>
+                  )}
+                </div>
+
+                {hasSubSol && (
+                  <div className="ml-4 space-y-1 rounded-md border border-emerald-200 bg-emerald-50/60 px-2.5 py-2 text-xs">
+                    <div className="font-bold text-emerald-800">Lời giải ý {sub.key})</div>
+                    {sub.solution_blocks && sub.solution_blocks.length > 0 && (
+                      <ContentBlocksRenderer blocks={sub.solution_blocks} />
+                    )}
+                    {sub.rubric_notes?.trim() && (
+                      <div className="text-[11px] font-medium text-emerald-900">
+                        Biểu điểm: {sub.rubric_notes}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              {sub.points != null && (
-                <span className="shrink-0 rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
-                  {String(sub.points).replace(".", ",")} điểm
-                </span>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

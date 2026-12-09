@@ -32,4 +32,12 @@ describe("MathText", () => {
     expect(screen.getByText(/Giá \$5 đến \$10/)).toBeInTheDocument();
     expect(container.querySelectorAll(".katex").length).toBe(1);
   });
+
+  it("renders unescaped % inside math delimiters without breaking KaTeX", () => {
+    const { container } = render(
+      <MathText text={String.raw`Tỉ lệ tăng trưởng đạt $2%$ mỗi năm.`} />,
+    );
+    expect(container.querySelectorAll(".katex").length).toBe(1);
+    expect(screen.queryByTitle("Lỗi cú pháp LaTeX")).not.toBeInTheDocument();
+  });
 });

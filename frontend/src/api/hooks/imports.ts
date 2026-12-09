@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import type { ImportItem, ImportJob, Question } from "../types";
+import type {
+  DirectCommitRequest,
+  DirectCommitResponse,
+  ImportItem,
+  ImportJob,
+  Question,
+  UnifiedConvertResponse,
+  UnifiedPreviewRequest,
+  UnifiedPreviewResponse,
+} from "../types";
 
 export function useImportJobs() {
   return useQuery({
@@ -109,6 +118,42 @@ export function useApproveCleanItems(jobId: string) {
       qc.invalidateQueries({ queryKey: ["import-items", jobId] });
       qc.invalidateQueries({ queryKey: ["import-job", jobId] });
       qc.invalidateQueries({ queryKey: ["questions"] });
+    },
+  });
+}
+
+export function useConvertDocument() {
+  return useMutation({
+    mutationFn: (formData: FormData) =>
+      apiFetch<UnifiedConvertResponse>("/api/imports/convert-document", {
+        method: "POST",
+        body: formData,
+      }),
+  });
+}
+
+export function usePreviewMarkdown() {
+  return useMutation({
+    mutationFn: (body: UnifiedPreviewRequest) =>
+      apiFetch<UnifiedPreviewResponse>("/api/imports/preview-markdown", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+  });
+}
+
+export function useDirectCommitImport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DirectCommitRequest) =>
+      apiFetch<DirectCommitResponse>("/api/imports/direct-commit", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["questions"] });
+      qc.invalidateQueries({ queryKey: ["import-jobs"] });
+      qc.invalidateQueries({ queryKey: ["exams"] });
     },
   });
 }

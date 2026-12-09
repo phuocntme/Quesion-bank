@@ -53,7 +53,7 @@ def _make_sample_pdf_bytes(num_pages: int = 2) -> bytes:
 
 
 def test_parse_page_range_and_crop() -> None:
-    assert parse_page_range(None, total_pages=10, max_pages=20) == [1, 2]
+    assert parse_page_range(None, total_pages=10, max_pages=20) == list(range(1, 11))
     assert parse_page_range("1", total_pages=10, max_pages=20) == [1]
     assert parse_page_range("1-3", total_pages=10, max_pages=20) == [1, 2, 3]
     assert parse_page_range("1,3,5-6,3", total_pages=10, max_pages=20) == [1, 3, 5, 6]
@@ -733,3 +733,58 @@ def test_clean_latex_and_postprocess_refinements() -> None:
     res_tbl = postprocess_ocr_markdown(noisy_table_md)
     assert "| Cân nặng (kg) | [30; 40) | [40; 50) | [50; 60) | [60; 70) | [70; 80) | [80; 90) |" in res_tbl.cleaned_markdown
     assert "| Số học sinh | 2 | 11 | 16 | 8 | 2 | 1 |" in res_tbl.cleaned_markdown
+
+
+def test_ocr_full_page_persists_markdown_and_autocrops_figures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _AutoFigFakeEngines(_FakeLightweightEngines):
+        def ocr_text_math_hybrid(self, img: Image.Image) -> tuple[str, list[BlockOut], int]:
+            return (
+                "Câu 1. Cho hình hộp chữ nhật.\n<!-- [Vùng hình vẽ — hãy dùng ✂️ Cắt hình (300 DPI) để chèn ảnh] -->\nA. 1   B. 2   C. 3   D. 4",
+                [
+                    BlockOut(index=1, label="text", bbox=[10, 10, 220, 40], content="Câu 1."),
+                    BlockOut(
+                        index=2,
+                        label="figure",
+                        bbox=[20, 50, 140, 150],
+                        content="<!-- [Vùng hình vẽ] -->",
+                    ),
+                ],
+                35,
+            )
+
+    monkeypatch.setattr(app_main.settings, "runs_dir", str(tmp_path))
+    monkeypatch.setattr(app_main, "engines", _AutoFigFakeEngines())
+    client = TestClient(app_main.app)
+
+    pdf_bytes = _make_sample_pdf_bytes(num_pages=1)
+    res_sess = client.post(
+        "/api/sessions",
+        files={"file": ("hinh_hoc.pdf", pdf_bytes, "application/pdf")},
+        data={"pages": "1"},
+    )
+    assert res_sess.status_code == 200
+    sid = res_sess.json()["session_id"]
+
+    # First-click OCR must persist markdown + auto-crop figure immediately
+    res_ocr = client.post(
+        f"/api/sessions/{sid}/pages/1/ocr",
+        json={"engine": "viesvtr_math", "auto_postprocess": True},
+    )
+    assert res_ocr.status_code == 200
+    ocr_data = res_ocr.json()
+    assert len(ocr_data["auto_cropped_figures"]) == 1
+    fig = ocr_data["auto_cropped_figures"][0]
+    assert fig["filename"] == "page_1_auto_fig_1.png"
+    assert f"![Hình 1]({fig['url']})" in ocr_data["text"]
+    assert "Vùng hình vẽ" not in ocr_data["text"]
+    assert client.get(fig["url"]).status_code == 200
+
+    # Refetching session.json (what TanStack Query invalidateQueries does) must retain markdown & figure
+    sess_meta = client.get(f"/api/sessions/{sid}/files/session.json").json()
+    assert sess_meta["page_markdowns"]["1"] == ocr_data["text"]
+    assert ocr_data["text"] in sess_meta["markdown"]
+    assert any(f["filename"] == "page_1_auto_fig_1.png" for f in sess_meta["figures"])
+    res_md = client.get(f"/api/sessions/{sid}/files/result.md").text
+    assert ocr_data["text"] == res_md

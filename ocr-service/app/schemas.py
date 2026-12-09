@@ -83,6 +83,7 @@ class PageOcrOut(BaseModel):
     changes_applied: list[str] = Field(default_factory=list)
     layout_image_url: str
     blocks: list[BlockOut] = Field(default_factory=list)
+    auto_cropped_figures: list[FigureOut] = Field(default_factory=list)
 
 
 class RegionActionRequest(BaseModel):

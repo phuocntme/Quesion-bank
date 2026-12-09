@@ -28,10 +28,13 @@ from app.services.ingestion.qa_validator import (
     validate_exam_section_points,
 )
 from app.services.ingestion.segmenter import (
-    _PART_RE,
+    _ANSWER_KEY_HDR_RE,
+    _BAI_PREFIX_RE,
     _QUESTION_RE,
     _SHORT_ANS_LINE_RE,
+    _SOLUTION_HDR_RE,
     _SOLUTION_START_RE,
+    detect_part_header,
     extract_answer_keys_from_nodes,
     extract_combined_streams,
     extract_exam_stream,
@@ -42,7 +45,7 @@ _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 _MD_TABLE_SEP_RE = re.compile(r"^\|?(?:\s*:?-{2,}:?\s*\|)+\s*$")
 _STRUCTURAL_BOLD_RE = re.compile(
-    r"^\s*(?:#{1,4}\s*)?(?:\*{1,2})?\s*((?:PHẦN|ĐỀ\s*SỐ|ĐÁP\s*ÁN|LỜI\s*GIẢI|Câu\s+\d+|Bài\s+\d+|[A-D]\.|[a-d]\)|Đáp\s*số\s*:).*?)\s*(?:\*{1,2})?\s*$"
+    r"^\s*(?:#{1,4}\s*)?(?:\*{1,2})?\s*((?:PHẦN|ĐỀ\s*SỐ|ĐÁP\s*ÁN|LỜI\s*GIẢI|TỰ\s*LUẬN|[IVX]+\.\s*TỰ\s*LUẬN|B\.\s*TỰ\s*LUẬN|Câu\s+\d+|Bài\s+\d+|[A-D]\.|[a-f][\)\.]|\d+[\)\.]|Đáp\s*số\s*:).*?)\s*(?:\*{1,2})?\s*$"
 )
 _COMPACT_MCQ_CELL_RE = re.compile(r"^\s*(\d+)\s*[\.:]\s*([A-D])\s*$")
 _PREFIXED_QNUM_RE = re.compile(r"^\s*Câu\s+(\d+)\s*$", re.IGNORECASE)
@@ -68,6 +71,21 @@ def extract_referenced_image_filenames(markdown: str) -> list[str]:
             seen.add(fname)
             names.append(fname)
     return names
+
+
+def extract_referenced_media_keys(markdown: str) -> list[str]:
+    """Return ordered unique `/media/<storage_key>` keys referenced in Markdown."""
+    seen: set[str] = set()
+    keys: list[str] = []
+    for m in _MD_IMAGE_RE.finditer(markdown or ""):
+        url = m.group(2).strip().split("?", 1)[0].split("#", 1)[0]
+        if "/media/" not in url:
+            continue
+        key = url.split("/media/", 1)[1].lstrip("/")
+        if key and key not in seen:
+            seen.add(key)
+            keys.append(key)
+    return keys
 
 
 def _build_extracted_images(
@@ -105,6 +123,14 @@ def _build_extracted_images(
             ),
         )
         name_to_sha[fname] = sha
+        clean_key = fname.split("?", 1)[0].split("#", 1)[0]
+        if "/media/" in clean_key:
+            media_key = clean_key.split("/media/", 1)[1].lstrip("/")
+            name_to_sha[media_key] = sha
+            name_to_sha[f"/media/{media_key}"] = sha
+        base_name = clean_key.rsplit("/", 1)[-1]
+        if base_name:
+            name_to_sha.setdefault(base_name, sha)
 
     return images_by_sha, name_to_sha
 
@@ -133,8 +159,14 @@ def _make_paragraph(
 
     def _replace_img(match: re.Match[str]) -> str:
         url = match.group(2).strip()
-        fname = url.rsplit("/", 1)[-1].split("?", 1)[0].strip()
-        sha = name_to_sha.get(fname)
+        url_clean = url.split("?", 1)[0].split("#", 1)[0]
+        media_key = url_clean.split("/media/", 1)[1].lstrip("/") if "/media/" in url_clean else ""
+        fname = url_clean.rsplit("/", 1)[-1].strip()
+        sha = (
+            name_to_sha.get(url_clean)
+            or (name_to_sha.get(media_key) if media_key else None)
+            or name_to_sha.get(fname)
+        )
         if sha:
             if sha not in shas:
                 shas.append(sha)
@@ -144,6 +176,11 @@ def _make_paragraph(
 
     cleaned = _MD_IMAGE_RE.sub(_replace_img, line).strip()
     if not is_display_math:
+        cleaned = re.sub(
+            r"^\s*\*{1,2}\s*((?:PHẦN|ĐỀ\s*SỐ|ĐÁP\s*ÁN|LỜI\s*GIẢI|TỰ\s*LUẬN|Câu\s+\d+[\.:]?|Bài\s+\d+[\.:]?|[A-D]\.|[a-f][\)\.]|\d+[\)\.])\s*)\*{1,2}\s*",
+            r"\1 ",
+            cleaned,
+        ).strip()
         m_struct = _STRUCTURAL_BOLD_RE.match(cleaned)
         if m_struct:
             cleaned = m_struct.group(1).strip()
@@ -152,6 +189,7 @@ def _make_paragraph(
             cleaned,
         ):
             cleaned = cleaned.rstrip(".:").strip()
+    cleaned = _escape_percent_in_math(cleaned)
 
     if cleaned:
         segments.insert(
@@ -204,10 +242,10 @@ def _split_inline_solutions(
             continue
 
         plain = node.plain_text.strip()
-        m_part = _PART_RE.match(plain)
-        if m_part:
+        detected_part = detect_part_header(plain)
+        if detected_part:
             in_inline_sol = False
-            current_part = m_part.group(1).upper()
+            current_part = detected_part
             last_q_header = None
             exam_nodes.append(node)
             continue
@@ -215,7 +253,8 @@ def _split_inline_solutions(
         m_q = _QUESTION_RE.match(plain)
         if m_q:
             in_inline_sol = False
-            q_hdr = f"Câu {m_q.group(1)}."
+            hdr_word = "Bài" if _BAI_PREFIX_RE.match(plain) else "Câu"
+            q_hdr = f"{hdr_word} {m_q.group(1)}."
             last_q_header = ParagraphNode(
                 segments=[RunSegment(kind="text", text=q_hdr)],
                 text=q_hdr,
@@ -234,6 +273,82 @@ def _split_inline_solutions(
         (sol_nodes if in_inline_sol else exam_nodes).append(node)
 
     return exam_nodes, sol_nodes
+
+
+def _count_unescaped_double_dollars(text: str) -> int:
+    """Count unescaped '$$' tokens in text."""
+    count = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i : i + 2] == "$$":
+            count += 1
+            i += 2
+            continue
+        i += 1
+    return count
+
+
+def _is_structural_boundary_line(raw: str) -> bool:
+    """Return True if a line marks a section, question, answer-key, or solution header."""
+    cleaned = raw.strip()
+    if not cleaned:
+        return False
+    cleaned = re.sub(r"^\s*(?:#{1,4}\s*)?", "", cleaned)
+    cleaned = re.sub(
+        r"^\s*\*{1,2}\s*((?:PHẦN|ĐỀ\s*SỐ|ĐÁP\s*ÁN|LỜI\s*GIẢI|TỰ\s*LUẬN|Câu\s+\d+[\.:]?|Bài\s+\d+[\.:]?)\s*)\*{1,2}\s*",
+        r"\1 ",
+        cleaned,
+    ).strip()
+    cleaned = re.sub(r"^\*{1,2}(.+?)\*{1,2}$", r"\1", cleaned).strip()
+    plain = re.sub(r"\$\$|\$", "", cleaned).strip()
+    if not plain:
+        return False
+    return bool(
+        detect_part_header(plain)
+        or _QUESTION_RE.match(plain)
+        or _ANSWER_KEY_HDR_RE.match(plain)
+        or _SOLUTION_HDR_RE.match(plain)
+    )
+
+
+def _escape_percent_in_math(text: str) -> str:
+    """Escape unescaped '%' inside $...$ and $$...$$ so KaTeX/LaTeX never comments out math."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_math: str | None = None
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            out.append(text[i : i + 2])
+            i += 2
+            continue
+        if text[i : i + 2] == "$$":
+            if in_math == "$$":
+                in_math = None
+            elif in_math is None:
+                in_math = "$$"
+            out.append("$$")
+            i += 2
+            continue
+        if ch == "$":
+            if in_math == "$":
+                in_math = None
+            elif in_math is None:
+                in_math = "$"
+            out.append("$")
+            i += 1
+            continue
+        if ch == "%" and in_math is not None:
+            out.append(r"\%")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def markdown_to_doc_nodes(
@@ -255,26 +370,75 @@ def markdown_to_doc_nodes(
             i += 1
             continue
 
-        # Multi-line display math $$ ... $$
+        # Case A: Line ends with trailing opening '$$' after prefix text (e.g. 'Độ dài (m)   $$')
+        if (
+            not stripped.startswith("$$")
+            and stripped.endswith("$$")
+            and _count_unescaped_double_dollars(stripped) % 2 == 1
+        ):
+            prefix = stripped[:-2].rstrip()
+            if prefix:
+                p_prefix = _make_paragraph(prefix, name_to_sha)
+                if p_prefix:
+                    nodes.append(p_prefix)
+            close_j: int | None = None
+            j = i + 1
+            while j < n:
+                nxt = lines[j].strip()
+                if _is_structural_boundary_line(nxt):
+                    break
+                if _count_unescaped_double_dollars(nxt) >= 1:
+                    close_j = j
+                    break
+                j += 1
+            if close_j is not None:
+                math_lines = ["$$"] + [lines[k].strip() for k in range(i + 1, close_j + 1)]
+                if not math_lines[-1].endswith("$$"):
+                    math_lines.append("$$")
+                p_math = _make_paragraph("\n".join(math_lines), name_to_sha, is_display_math=True)
+                if p_math:
+                    nodes.append(p_math)
+                i = close_j + 1
+                continue
+            i += 1
+            continue
+
+        # Case B: Multi-line or single-line display math $$ ... $$
         if stripped.startswith("$$"):
-            if stripped.endswith("$$") and len(stripped) > 4:
+            if (
+                stripped.endswith("$$")
+                and len(stripped) > 4
+                and _count_unescaped_double_dollars(stripped) % 2 == 0
+            ):
                 p = _make_paragraph(stripped, name_to_sha, is_display_math=True)
                 if p:
                     nodes.append(p)
                 i += 1
                 continue
-            math_lines = [stripped]
+            close_j = None
             j = i + 1
             while j < n:
                 nxt = lines[j].strip()
-                math_lines.append(nxt)
-                if nxt.endswith("$$"):
+                if _is_structural_boundary_line(nxt):
+                    break
+                if _count_unescaped_double_dollars(nxt) >= 1:
+                    close_j = j
                     break
                 j += 1
-            p = _make_paragraph("\n".join(math_lines), name_to_sha, is_display_math=True)
-            if p:
-                nodes.append(p)
-            i = j + 1
+            if close_j is not None:
+                math_lines = [lines[k].strip() for k in range(i, close_j + 1)]
+                p = _make_paragraph("\n".join(math_lines), name_to_sha, is_display_math=True)
+                if p:
+                    nodes.append(p)
+                i = close_j + 1
+                continue
+            if stripped != "$$":
+                fallback_line = stripped.lstrip("$").strip()
+                if fallback_line:
+                    p = _make_paragraph(fallback_line, name_to_sha)
+                    if p:
+                        nodes.append(p)
+            i += 1
             continue
 
         # Markdown pipe table (header | ... | followed by | --- | separator)

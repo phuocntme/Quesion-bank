@@ -95,6 +95,7 @@ class OcrPageOut(BaseModel):
     changes_applied: list[str] = Field(default_factory=list)
     layout_image_url: str
     blocks: list[OcrBlockOut] = Field(default_factory=list)
+    auto_cropped_figures: list[OcrFigureOut] = Field(default_factory=list)
 
 
 class OcrRegionRequest(BaseModel):

@@ -14,9 +14,14 @@ from app.models.import_job import ImportItem, ImportJob
 from app.routes.deps import get_app_settings, get_db, get_storage
 from app.schemas.imports import (
     ApproveCleanResult,
+    DirectCommitOut,
+    DirectCommitRequest,
     ImportItemOut,
     ImportItemUpdate,
     ImportJobOut,
+    UnifiedConvertOut,
+    UnifiedPreviewOut,
+    UnifiedPreviewRequest,
 )
 from app.schemas.questions import QuestionOut
 from app.services.imports.service import (
@@ -42,6 +47,15 @@ from app.services.imports.service import (
 )
 from app.services.imports.service import (
     update_import_item as update_import_item_svc,
+)
+from app.services.imports.unified_service import (
+    convert_document_to_workspace as convert_document_svc,
+)
+from app.services.imports.unified_service import (
+    direct_commit_questions as direct_commit_svc,
+)
+from app.services.imports.unified_service import (
+    preview_markdown_questions as preview_markdown_svc,
 )
 
 router = APIRouter(prefix="/api/imports", tags=["imports"])
@@ -72,6 +86,55 @@ async def start_docx_import(
         solution_filename=solution_file.filename if solution_file is not None else None,
         solution_bytes=sol_bytes,
     )
+
+
+@router.post("/convert-document", response_model=UnifiedConvertOut)
+async def convert_document(
+    file: UploadFile = File(...),
+    solution_file: UploadFile | None = File(default=None),
+    validation_profile_code: str = Form(default="cv_7991_thpt"),
+    db: AsyncSession = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> UnifiedConvertOut:
+    raw = await file.read()
+    sol_raw = await solution_file.read() if solution_file is not None else None
+    return await convert_document_svc(
+        db,
+        storage,
+        filename=file.filename,
+        raw_bytes=raw,
+        solution_filename=solution_file.filename if solution_file is not None else None,
+        solution_bytes=sol_raw,
+        validation_profile_code=validation_profile_code,
+    )
+
+
+@router.post("/preview-markdown", response_model=UnifiedPreviewOut)
+async def preview_markdown(
+    body: UnifiedPreviewRequest,
+    db: AsyncSession = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+    settings: Settings = Depends(get_app_settings),
+) -> UnifiedPreviewOut:
+    return await preview_markdown_svc(
+        db,
+        storage,
+        settings,
+        markdown=body.markdown,
+        ocr_session_id=body.ocr_session_id,
+        validation_profile_code=body.validation_profile_code,
+        source_label=body.source_label,
+    )
+
+
+@router.post("/direct-commit", response_model=DirectCommitOut, status_code=status.HTTP_201_CREATED)
+async def direct_commit(
+    body: DirectCommitRequest,
+    db: AsyncSession = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+    settings: Settings = Depends(get_app_settings),
+) -> DirectCommitOut:
+    return await direct_commit_svc(db, storage, settings, body)
 
 
 @router.get("", response_model=list[ImportJobOut])

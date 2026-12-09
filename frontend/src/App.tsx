@@ -13,13 +13,12 @@ import { ExamsPage } from "./pages/ExamsPage";
 import { ExportsPage } from "./pages/ExportsPage";
 import { HomePage } from "./pages/HomePage";
 import { ImportStagingPage } from "./pages/ImportStagingPage";
-import { ImportUploadPage } from "./pages/ImportUploadPage";
 import { LatexStudioPage } from "./pages/LatexStudioPage";
-import { OcrWorkbenchPage } from "./pages/OcrWorkbenchPage";
 import { QuestionEditorPage } from "./pages/QuestionEditorPage";
 import { QuestionsPage } from "./pages/QuestionsPage";
 import { TaxonomyPage } from "./pages/TaxonomyPage";
 import { TemplatesPage } from "./pages/TemplatesPage";
+import { UnifiedImportPage } from "./pages/UnifiedImportPage";
 import { UserGuidePage } from "./pages/UserGuidePage";
 
 const queryClient = new QueryClient({
@@ -45,9 +44,10 @@ export function App() {
               <Route path="/questions" element={<QuestionsPage />} />
               <Route path="/questions/new" element={<QuestionEditorPage />} />
               <Route path="/questions/:id/edit" element={<QuestionEditorPage />} />
-              <Route path="/imports" element={<ImportUploadPage />} />
+              <Route path="/import" element={<UnifiedImportPage />} />
+              <Route path="/imports" element={<Navigate to="/import" replace />} />
               <Route path="/imports/:jobId" element={<ImportStagingPage />} />
-              <Route path="/ocr" element={<OcrWorkbenchPage />} />
+              <Route path="/ocr" element={<Navigate to="/import" replace />} />
               <Route path="/taxonomy" element={<TaxonomyPage />} />
               <Route path="/blueprints" element={<BlueprintsPage />} />
               <Route path="/templates" element={<TemplatesPage />} />

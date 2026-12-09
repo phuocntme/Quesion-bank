@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -74,3 +74,87 @@ class ApproveCleanResult(BaseModel):
     approved_count: int
     skipped_count: int
     created_question_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class UnifiedAssetOut(BaseModel):
+    asset_id: uuid.UUID
+    url: str
+    filename: str
+    mime_type: str | None = None
+    width_px: int | None = None
+    height_px: int | None = None
+
+
+class UnifiedConvertOut(BaseModel):
+    file_type: Literal["docx", "tex"]
+    filename: str
+    markdown: str
+    raw_source: str | None = None
+    assets: list[UnifiedAssetOut] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class UnifiedPreviewRequest(BaseModel):
+    markdown: str
+    ocr_session_id: str | None = None
+    validation_profile_code: str = Field(default="cv_7991_thpt", max_length=64)
+    source_label: str | None = Field(default=None, max_length=255)
+
+
+class UnifiedPreviewItemOut(BaseModel):
+    item_index: int
+    exam_index: int
+    part_label: str
+    question_number: int
+    question_type: QuestionType
+    cognitive_level: CognitiveLevel
+    stem_blocks: list[dict[str, Any]]
+    payload_json: dict[str, Any]
+    solution_blocks: list[dict[str, Any]]
+    source_label: str | None = None
+    match_status: str
+    warnings_json: list[dict[str, Any]] = Field(default_factory=list)
+    duplicate_candidates_json: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class UnifiedPreviewOut(BaseModel):
+    total_items: int
+    clean_items: int
+    warning_items: int
+    items: list[UnifiedPreviewItemOut] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
+class DirectCommitItemIn(BaseModel):
+    item_index: int = 0
+    exam_index: int = 1
+    part_label: str = "I"
+    question_number: int = 1
+    question_type: QuestionType
+    cognitive_level: CognitiveLevel = "th"
+    stem_blocks: list[ContentBlock] = Field(default_factory=list)
+    payload_json: dict[str, Any] = Field(default_factory=dict)
+    solution_blocks: list[ContentBlock] = Field(default_factory=list)
+    source_label: str | None = Field(default=None, max_length=255)
+    match_status: str = "matched"
+    warnings_json: list[dict[str, Any]] = Field(default_factory=list)
+    taxonomy_node_ids: list[uuid.UUID] = Field(default_factory=list)
+    tag_names: list[str] = Field(default_factory=list)
+
+
+class DirectCommitRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    mode: Literal["docx", "tex", "ocr_markdown", "unified_markdown"] = "unified_markdown"
+    validation_profile_code: str = Field(default="cv_7991_thpt", max_length=64)
+    markdown: str = ""
+    ocr_session_id: str | None = None
+    items: list[DirectCommitItemIn] = Field(default_factory=list)
+    create_exam: bool = False
+    exam_title: str | None = Field(default=None, max_length=255)
+
+
+class DirectCommitOut(BaseModel):
+    import_job_id: uuid.UUID
+    created_count: int
+    question_ids: list[uuid.UUID] = Field(default_factory=list)
+    exam_id: uuid.UUID | None = None

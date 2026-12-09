@@ -84,6 +84,7 @@ export interface OcrPageOut {
   changes_applied: string[];
   layout_image_url: string;
   blocks: OcrBlockOut[];
+  auto_cropped_figures?: OcrFigureOut[];
 }
 
 export interface OcrRegionRequest {

@@ -93,10 +93,24 @@ function splitMathSegments(input: string): Segment[] {
   return segments;
 }
 
+function escapeUnescapedPercent(tex: string): string {
+  let out = "";
+  let i = 0;
+  while (i < tex.length) {
+    if (tex[i] === "%" && !isEscaped(tex, i)) {
+      out += "\\%";
+    } else {
+      out += tex[i];
+    }
+    i += 1;
+  }
+  return out;
+}
+
 function renderKatexSafe(tex: string, displayMode: boolean): { html: string; error: boolean } {
   try {
     return {
-      html: katex.renderToString(tex, {
+      html: katex.renderToString(escapeUnescapedPercent(tex), {
         displayMode,
         throwOnError: true,
         strict: false,
