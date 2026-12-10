@@ -146,3 +146,25 @@ export interface QuestionVersion {
   created_by: string | null;
   created_at: string;
 }
+
+export type QuestionBulkAction =
+  | "set_status"
+  | "move_to_folder"
+  | "add_to_folder"
+  | "remove_from_folder"
+  | "delete";
+
+export interface QuestionBulkActionRequest {
+  question_ids: string[];
+  action: QuestionBulkAction;
+  status?: QuestionStatus | null;
+  folder_id?: string | null;
+  hard?: boolean;
+}
+
+export interface QuestionBulkActionOut {
+  action: string;
+  affected_count: number;
+  skipped_ids: string[];
+  skipped_reasons: string[];
+}

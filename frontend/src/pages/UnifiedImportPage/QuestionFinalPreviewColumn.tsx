@@ -5,7 +5,6 @@ import { COGNITIVE_LEVEL_LABELS, QUESTION_TYPE_LABELS } from "../../utils/labels
 import {
   type DraftQuestionItem,
   getDraftReadiness,
-  getEssayTotalPoints,
 } from "./draftHelpers";
 
 interface QuestionFinalPreviewColumnProps {
@@ -72,7 +71,6 @@ export function QuestionFinalPreviewColumn({
           listToRender.map(({ q, idx }) => {
             const readiness = getDraftReadiness(q);
             const isEssay = q.question_type === "essay";
-            const totalPts = getEssayTotalPoints(q);
             return (
               <article
                 key={q.uid}
@@ -100,11 +98,6 @@ export function QuestionFinalPreviewColumn({
                     <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
                       {COGNITIVE_LEVEL_LABELS[q.cognitive_level] ?? q.cognitive_level}
                     </span>
-                    {totalPts !== null && (
-                      <span className="rounded-md bg-blue-50 px-2 py-0.5 font-semibold text-blue-800">
-                        {String(totalPts).replace(".", ",")} điểm
-                      </span>
-                    )}
                   </div>
 
                   {readiness.ok ? (

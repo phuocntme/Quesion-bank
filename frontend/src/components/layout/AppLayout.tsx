@@ -52,7 +52,7 @@ const navGroups: NavGroup[] = [
     items: [
       { to: "/questions", label: "Kho câu hỏi", icon: BookOpen },
       { to: "/import", label: "Nhập tài liệu", icon: FileUp },
-      { to: "/taxonomy", label: "Cây phân loại", icon: FolderTree },
+      { to: "/taxonomy", label: "Quản lý thư mục", icon: FolderTree },
     ],
   },
   {

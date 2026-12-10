@@ -53,6 +53,44 @@ export interface UnifiedAsset {
   height_px?: number | null;
 }
 
+export interface SourceRun {
+  kind: "text" | "math" | "image" | "tab" | "ole";
+  text?: string;
+  latex?: string;
+  display_math?: boolean;
+  url?: string | null;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string | null;
+  highlight?: string | null;
+}
+
+export interface SourceParagraphNode {
+  kind: "paragraph";
+  align: "left" | "center" | "right" | "justify";
+  runs: SourceRun[];
+  anchor_part?: string | null;
+  anchor_number?: number | null;
+  anchor_label?: string | null;
+}
+
+export interface SourceTableCell {
+  paragraphs: SourceParagraphNode[];
+}
+
+export interface SourceTableNode {
+  kind: "table";
+  rows: SourceTableCell[][];
+}
+
+export type SourceDocumentNode = SourceParagraphNode | SourceTableNode;
+
+export interface SourcePage {
+  page_number: number;
+  nodes: SourceDocumentNode[];
+}
+
 export interface UnifiedConvertResponse {
   file_type: "docx" | "tex";
   filename: string;
@@ -60,6 +98,8 @@ export interface UnifiedConvertResponse {
   raw_source?: string | null;
   assets: UnifiedAsset[];
   summary: Record<string, unknown>;
+  source_pages?: SourcePage[];
+  solution_source_pages?: SourcePage[];
 }
 
 export interface UnifiedPreviewRequest {

@@ -11,14 +11,17 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import DEFAULT_OWNER_ID
-from app.core.exceptions import NotFoundError, UnprocessableError
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError, UnprocessableError
 from app.models.asset import Asset
+from app.models.exam import Exam, ExamItem
 from app.models.question import Question, QuestionTag, QuestionTaxonomy, QuestionVersion
 from app.models.tag import Tag
 from app.models.taxonomy import TaxonomyNode
 from app.schemas.blocks import extract_search_text
 from app.schemas.payloads import validate_payload_for_type
 from app.schemas.questions import (
+    QuestionBulkActionOut,
+    QuestionBulkActionRequest,
     QuestionCreate,
     QuestionListOut,
     QuestionOut,
@@ -30,7 +33,7 @@ from app.services.common.blocks import (
     inject_asset_urls_in_blocks,
     inject_asset_urls_in_payload,
 )
-from app.services.common.queries import escape_like
+from app.services.common.queries import escape_like, expand_taxonomy_subtree
 from app.services.ingestion.qa_validator import validate_question_draft
 
 
@@ -162,6 +165,8 @@ async def list_questions(
     cognitive_level: str | None = None,
     status_filter: str | None = None,
     taxonomy_node_id: uuid.UUID | None = None,
+    include_subfolders: bool = True,
+    unassigned: bool = False,
     tag_id: uuid.UUID | None = None,
     validation_profile_code: str = "cv_7991_thpt",
     page: int = 1,
@@ -192,11 +197,20 @@ async def list_questions(
         count_stmt = count_stmt.where(Question.status != "archived")
 
     if taxonomy_node_id is not None:
+        target_ids = (
+            await expand_taxonomy_subtree(db, [taxonomy_node_id])
+            if include_subfolders
+            else {taxonomy_node_id}
+        )
         sub_tax = select(QuestionTaxonomy.question_id).where(
-            QuestionTaxonomy.taxonomy_node_id == taxonomy_node_id
+            QuestionTaxonomy.taxonomy_node_id.in_(target_ids)
         )
         stmt = stmt.where(Question.id.in_(sub_tax))
         count_stmt = count_stmt.where(Question.id.in_(sub_tax))
+    elif unassigned:
+        assigned_subq = select(QuestionTaxonomy.question_id).distinct()
+        stmt = stmt.where(~Question.id.in_(assigned_subq))
+        count_stmt = count_stmt.where(~Question.id.in_(assigned_subq))
 
     if tag_id is not None:
         sub_tag = select(QuestionTag.question_id).where(QuestionTag.tag_id == tag_id)
@@ -371,15 +385,136 @@ async def delete_question(
     *,
     hard: bool = False,
 ) -> None:
-    """Archive or hard-delete a question."""
+    """Archive or hard-delete a question (blocking hard delete if referenced in an exam)."""
     q_obj = await db.get(Question, question_id)
     if q_obj is None:
         raise NotFoundError("Không tìm thấy câu hỏi.")
     if hard:
+        used_res = await db.execute(
+            select(Exam.title)
+            .join(ExamItem, ExamItem.exam_id == Exam.id)
+            .where(ExamItem.question_id == question_id)
+            .distinct()
+            .limit(5)
+        )
+        exam_titles = list(used_res.scalars().all())
+        if exam_titles:
+            raise ConflictError(
+                f"Không thể xóa vĩnh viễn vì câu hỏi đang nằm trong đề thi: "
+                f"{', '.join(exam_titles)}. Hãy gỡ khỏi đề thi trước hoặc chuyển sang Lưu trữ."
+            )
         await db.delete(q_obj)
     else:
         q_obj.status = "archived"
     await db.commit()
+
+
+async def bulk_questions_action(
+    db: AsyncSession,
+    payload: QuestionBulkActionRequest,
+) -> QuestionBulkActionOut:
+    """Apply a bulk status, folder move/tag, or archive/delete action to selected questions."""
+    unique_ids = list(dict.fromkeys(payload.question_ids))
+    rows_res = await db.execute(select(Question).where(Question.id.in_(unique_ids)))
+    existing: dict[uuid.UUID, Question] = {q.id: q for q in rows_res.scalars().all()}
+    found_ids = list(existing.keys())
+
+    if payload.action == "set_status":
+        if payload.status is None:
+            raise BadRequestError("Cần chọn trạng thái đích.")
+        for q_obj in existing.values():
+            q_obj.status = payload.status
+        await db.commit()
+        return QuestionBulkActionOut(action=payload.action, affected_count=len(existing))
+
+    if payload.action == "move_to_folder":
+        if payload.folder_id is not None:
+            folder = await db.get(TaxonomyNode, payload.folder_id)
+            if folder is None:
+                raise NotFoundError("Không tìm thấy thư mục đích.")
+        if found_ids:
+            await db.execute(
+                delete(QuestionTaxonomy).where(QuestionTaxonomy.question_id.in_(found_ids))
+            )
+            if payload.folder_id is not None:
+                for qid in found_ids:
+                    db.add(QuestionTaxonomy(question_id=qid, taxonomy_node_id=payload.folder_id))
+        await db.commit()
+        return QuestionBulkActionOut(action=payload.action, affected_count=len(found_ids))
+
+    if payload.action == "add_to_folder":
+        if payload.folder_id is None:
+            raise BadRequestError("Cần chọn thư mục để gán câu hỏi.")
+        folder = await db.get(TaxonomyNode, payload.folder_id)
+        if folder is None:
+            raise NotFoundError("Không tìm thấy thư mục đích.")
+        if found_ids:
+            linked_res = await db.execute(
+                select(QuestionTaxonomy.question_id).where(
+                    QuestionTaxonomy.question_id.in_(found_ids),
+                    QuestionTaxonomy.taxonomy_node_id == payload.folder_id,
+                )
+            )
+            already = set(linked_res.scalars().all())
+            for qid in found_ids:
+                if qid not in already:
+                    db.add(QuestionTaxonomy(question_id=qid, taxonomy_node_id=payload.folder_id))
+        await db.commit()
+        return QuestionBulkActionOut(action=payload.action, affected_count=len(found_ids))
+
+    if payload.action == "remove_from_folder":
+        if payload.folder_id is None:
+            raise BadRequestError("Cần chọn thư mục cần gỡ.")
+        if found_ids:
+            await db.execute(
+                delete(QuestionTaxonomy).where(
+                    QuestionTaxonomy.question_id.in_(found_ids),
+                    QuestionTaxonomy.taxonomy_node_id == payload.folder_id,
+                )
+            )
+        await db.commit()
+        return QuestionBulkActionOut(action=payload.action, affected_count=len(found_ids))
+
+    # action == "delete"
+    if not payload.hard:
+        for q_obj in existing.values():
+            q_obj.status = "archived"
+        await db.commit()
+        return QuestionBulkActionOut(action=payload.action, affected_count=len(existing))
+
+    used_map: dict[uuid.UUID, list[str]] = {}
+    if found_ids:
+        used_res = await db.execute(
+            select(ExamItem.question_id, Exam.title)
+            .join(Exam, Exam.id == ExamItem.exam_id)
+            .where(ExamItem.question_id.in_(found_ids))
+        )
+        for qid, exam_title in used_res.all():
+            titles = used_map.setdefault(qid, [])
+            if exam_title not in titles:
+                titles.append(exam_title)
+
+    affected = 0
+    skipped_ids: list[uuid.UUID] = []
+    skipped_reasons: list[str] = []
+    for qid, q_obj in existing.items():
+        if qid in used_map:
+            skipped_ids.append(qid)
+            label = q_obj.code or str(qid)[:8]
+            skipped_reasons.append(
+                f"Câu {label} đang nằm trong đề thi: {', '.join(used_map[qid][:2])}"
+            )
+        else:
+            await db.delete(q_obj)
+            affected += 1
+
+    await db.commit()
+    return QuestionBulkActionOut(
+        action=payload.action,
+        affected_count=affected,
+        skipped_ids=skipped_ids,
+        skipped_reasons=skipped_reasons,
+    )
 
 
 async def list_question_versions(

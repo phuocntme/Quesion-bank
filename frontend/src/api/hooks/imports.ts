@@ -88,6 +88,8 @@ export function useApproveImportItem(jobId: string) {
       qc.invalidateQueries({ queryKey: ["import-items", jobId] });
       qc.invalidateQueries({ queryKey: ["import-job", jobId] });
       qc.invalidateQueries({ queryKey: ["questions"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-tree"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-stats"] });
     },
   });
 }
@@ -118,6 +120,8 @@ export function useApproveCleanItems(jobId: string) {
       qc.invalidateQueries({ queryKey: ["import-items", jobId] });
       qc.invalidateQueries({ queryKey: ["import-job", jobId] });
       qc.invalidateQueries({ queryKey: ["questions"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-tree"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-stats"] });
     },
   });
 }
@@ -152,6 +156,8 @@ export function useDirectCommitImport() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["questions"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-tree"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-stats"] });
       qc.invalidateQueries({ queryKey: ["import-jobs"] });
       qc.invalidateQueries({ queryKey: ["exams"] });
     },

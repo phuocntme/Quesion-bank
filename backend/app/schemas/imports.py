@@ -85,6 +85,42 @@ class UnifiedAssetOut(BaseModel):
     height_px: int | None = None
 
 
+class SourceRunOut(BaseModel):
+    kind: Literal["text", "math", "image", "tab", "ole"]
+    text: str = ""
+    latex: str = ""
+    display_math: bool = False
+    url: str | None = None
+    bold: bool = False
+    italic: bool = False
+    underline: bool = False
+    color: str | None = None
+    highlight: str | None = None
+
+
+class SourceParagraphNodeOut(BaseModel):
+    kind: Literal["paragraph"] = "paragraph"
+    align: Literal["left", "center", "right", "justify"] = "left"
+    runs: list[SourceRunOut] = Field(default_factory=list)
+    anchor_part: str | None = None
+    anchor_number: int | None = None
+    anchor_label: str | None = None
+
+
+class SourceTableCellOut(BaseModel):
+    paragraphs: list[SourceParagraphNodeOut] = Field(default_factory=list)
+
+
+class SourceTableNodeOut(BaseModel):
+    kind: Literal["table"] = "table"
+    rows: list[list[SourceTableCellOut]] = Field(default_factory=list)
+
+
+class SourcePageOut(BaseModel):
+    page_number: int
+    nodes: list[SourceParagraphNodeOut | SourceTableNodeOut] = Field(default_factory=list)
+
+
 class UnifiedConvertOut(BaseModel):
     file_type: Literal["docx", "tex"]
     filename: str
@@ -92,6 +128,8 @@ class UnifiedConvertOut(BaseModel):
     raw_source: str | None = None
     assets: list[UnifiedAssetOut] = Field(default_factory=list)
     summary: dict[str, Any] = Field(default_factory=dict)
+    source_pages: list[SourcePageOut] = Field(default_factory=list)
+    solution_source_pages: list[SourcePageOut] = Field(default_factory=list)
 
 
 class UnifiedPreviewRequest(BaseModel):

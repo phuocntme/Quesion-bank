@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.models.question import Question, QuestionTaxonomy
 from app.models.taxonomy import TaxonomyNode
-from app.schemas.taxonomy import TaxonomyCreate, TaxonomyNodeOut, TaxonomyUpdate
+from app.schemas.taxonomy import TaxonomyCreate, TaxonomyNodeOut, TaxonomyStatsOut, TaxonomyUpdate
 
 
 def _node_to_out(node: TaxonomyNode) -> TaxonomyNodeOut:
@@ -22,6 +23,8 @@ def _node_to_out(node: TaxonomyNode) -> TaxonomyNodeOut:
         sort_order=node.sort_order,
         created_at=node.created_at,
         updated_at=node.updated_at,
+        direct_question_count=0,
+        total_question_count=0,
         children=[],
     )
 
@@ -39,12 +42,69 @@ def build_taxonomy_tree(nodes: list[TaxonomyNode]) -> list[TaxonomyNodeOut]:
     return roots
 
 
+def _populate_counts_dfs(
+    node: TaxonomyNodeOut,
+    direct_map: dict[uuid.UUID, set[uuid.UUID]],
+) -> set[uuid.UUID]:
+    subtree_qids: set[uuid.UUID] = set(direct_map.get(node.id, set()))
+    node.direct_question_count = len(subtree_qids)
+    for child in node.children:
+        subtree_qids |= _populate_counts_dfs(child, direct_map)
+    node.total_question_count = len(subtree_qids)
+    return subtree_qids
+
+
 async def get_taxonomy_tree(db: AsyncSession) -> list[TaxonomyNodeOut]:
-    """Fetch all taxonomy nodes and return hierarchical tree."""
+    """Fetch all taxonomy nodes and return hierarchical tree with distinct question counts."""
     res = await db.execute(
         select(TaxonomyNode).order_by(TaxonomyNode.sort_order.asc(), TaxonomyNode.name.asc())
     )
-    return build_taxonomy_tree(list(res.scalars().all()))
+    roots = build_taxonomy_tree(list(res.scalars().all()))
+    if not roots:
+        return roots
+
+    links_res = await db.execute(
+        select(QuestionTaxonomy.taxonomy_node_id, QuestionTaxonomy.question_id)
+        .join(Question, Question.id == QuestionTaxonomy.question_id)
+        .where(Question.status != "archived")
+    )
+    direct_map: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for node_id, q_id in links_res.all():
+        direct_map.setdefault(node_id, set()).add(q_id)
+
+    for root in roots:
+        _populate_counts_dfs(root, direct_map)
+    return roots
+
+
+async def get_taxonomy_stats(db: AsyncSession) -> TaxonomyStatsOut:
+    """Return smart-folder question counts (active total, unassigned, and archived)."""
+    total_q = int(
+        (
+            await db.execute(select(func.count(Question.id)).where(Question.status != "archived"))
+        ).scalar_one()
+    )
+    archived_q = int(
+        (
+            await db.execute(select(func.count(Question.id)).where(Question.status == "archived"))
+        ).scalar_one()
+    )
+    assigned_subq = select(QuestionTaxonomy.question_id).distinct()
+    unassigned_q = int(
+        (
+            await db.execute(
+                select(func.count(Question.id)).where(
+                    Question.status != "archived",
+                    ~Question.id.in_(assigned_subq),
+                )
+            )
+        ).scalar_one()
+    )
+    return TaxonomyStatsOut(
+        total_questions=total_q,
+        unassigned_questions=unassigned_q,
+        archived_questions=archived_q,
+    )
 
 
 async def create_taxonomy_node(db: AsyncSession, payload: TaxonomyCreate) -> TaxonomyNodeOut:

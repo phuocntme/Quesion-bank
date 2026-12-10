@@ -301,6 +301,9 @@ async def _approve_single_item(
 ) -> Question:
     stem = copy.deepcopy(item.stem_blocks)
     payload = copy.deepcopy(item.payload_json)
+    for sub in payload.get("sub_questions") or []:
+        if isinstance(sub, dict) and "points" in sub:
+            sub["points"] = None
     sol = copy.deepcopy(item.solution_blocks)
     search_text = extract_search_text(stem, payload, sol)
 
@@ -312,6 +315,7 @@ async def _approve_single_item(
         stem_blocks=stem,
         payload_json=payload,
         solution_blocks=sol,
+        default_points=None,
         source_label=item.source_label,
         ai_generated=False,
         owner_id=job.owner_id,

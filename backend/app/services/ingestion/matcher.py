@@ -90,6 +90,8 @@ def _reconcile_exam(
                     sol_key = fallback_key
         if sol is not None:
             used_sols.add(sol_key)
+        elif eq.inline_solution is not None:
+            sol = eq.inline_solution
         ak_val = answer_keys.get(key)
 
         payload = copy.deepcopy(eq.payload_json)
@@ -109,6 +111,10 @@ def _reconcile_exam(
             if chosen:
                 for opt in payload.get("options", []):
                     opt["is_correct"] = opt.get("key") == chosen
+            elif any(opt.get("is_correct") for opt in payload.get("options", [])):
+                chosen = next(
+                    opt.get("key") for opt in payload.get("options", []) if opt.get("is_correct")
+                )
             elif sol is None:
                 match_status = "missing_answer"
             if sol is None or not solution_blocks:

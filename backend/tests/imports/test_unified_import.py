@@ -392,3 +392,178 @@ def test_orphan_double_dollar_stops_before_next_question() -> None:
     assert len(parsed.items) == 2
     assert parsed.items[1].question_type == "essay"
     assert parsed.items[1].part_label == "IV"
+
+
+def test_build_docx_and_tex_source_pages_preserve_layout_and_anchors() -> None:
+    import io
+    import zipfile
+
+    from app.services.imports.source_preview import build_docx_source_pages, build_tex_source_pages
+
+    doc_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+  <w:body>
+    <w:p>
+      <w:pPr><w:jc w:val="center"/></w:pPr>
+      <w:r><w:rPr><w:b/><w:color w:val="1D4ED8"/></w:rPr><w:t>ĐỀ KIỂM TRA TOÁN 10</w:t></w:r>
+    </w:p>
+    <w:p>
+      <w:r><w:t>PHẦN II. TRẮC NGHIỆM ĐÚNG SAI</w:t></w:r>
+    </w:p>
+    <w:p>
+      <w:r>
+        <w:rPr><w:u w:val="single"/><w:highlight w:val="yellow"/></w:rPr>
+        <w:t>» Câu 3. </w:t>
+      </w:r>
+      <w:r><w:rPr><w:i/></w:rPr><w:t>Giải phương trình </w:t></w:r>
+      <m:oMath><m:r><m:t>x=1</m:t></m:r></m:oMath>
+    </w:p>
+    <w:tbl>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>A. Đáp án 1</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>B. Đáp án 2</w:t></w:r></w:p></w:tc>
+      </w:tr>
+    </w:tbl>
+    <w:p>
+      <w:pPr><w:pageBreakBefore/></w:pPr>
+      <w:r><w:t>PHẦN IV. TỰ LUẬN</w:t></w:r>
+    </w:p>
+    <w:p>
+      <w:r><w:t>Bài 1. Chứng minh bất đẳng thức.</w:t></w:r>
+    </w:p>
+  </w:body>
+</w:document>"""
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", doc_xml)
+
+    pages = build_docx_source_pages(buf.getvalue(), {})
+    assert len(pages) == 2
+    p1_nodes = pages[0].nodes
+    assert p1_nodes[0].kind == "paragraph"
+    assert p1_nodes[0].align == "center"
+    assert p1_nodes[0].runs[0].bold is True
+    assert p1_nodes[0].runs[0].color == "#1d4ed8"
+
+    q3_node = p1_nodes[2]
+    assert q3_node.kind == "paragraph"
+    assert q3_node.anchor_part == "II"
+    assert q3_node.anchor_number == 3
+    assert q3_node.runs[0].underline is True
+    assert q3_node.runs[0].highlight == "#fef08a"
+    assert q3_node.runs[1].italic is True
+    assert any(r.kind == "math" and r.latex == "x=1" for r in q3_node.runs)
+
+    assert p1_nodes[3].kind == "table"
+    assert len(p1_nodes[3].rows[0]) == 2
+
+    p2_nodes = pages[1].nodes
+    assert p2_nodes[1].kind == "paragraph"
+    assert p2_nodes[1].anchor_part == "IV"
+    assert p2_nodes[1].anchor_number == 1
+
+    tex_pages = build_tex_source_pages(
+        "PHẦN I. TRẮC NGHIỆM\n\nCâu 5. Tính $a+b$.\n\n| A. 1 | B. 2 |\n| --- | --- |\n"
+    )
+    assert len(tex_pages) == 1
+    assert any(
+        n.kind == "paragraph"
+        and n.anchor_part == "I"
+        and n.anchor_number == 5
+        and any(r.kind == "math" and r.latex == "a+b" for r in n.runs)
+        for n in tex_pages[0].nodes
+    )
+
+
+async def test_unified_import_strips_points_until_exam_authoring(tmp_path: Path) -> None:
+    db_url = os.getenv(
+        "TEST_DATABASE_URL",
+        os.getenv(
+            "DATABASE_URL",
+            "postgresql+asyncpg://qbank:qbank_dev_pass@localhost:5432/qbank",
+        ),
+    )
+    engine = create_async_engine(db_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(__import__("sqlalchemy").text("SELECT 1"))
+    except Exception as exc:
+        await engine.dispose()
+        pytest.skip(f"PostgreSQL 16 not reachable: {exc}")
+
+    sm = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+    storage = LocalVolumeStorage(str(tmp_path / "media"))
+    settings = Settings(media_root=str(tmp_path / "media"), task_execution_mode="inline")
+
+    created_q_ids: list[uuid.UUID] = []
+    created_job_id: uuid.UUID | None = None
+    created_exam_id: uuid.UUID | None = None
+
+    try:
+        async with sm() as db:
+            essay_md = (
+                "PHẦN II. TỰ LUẬN\n"
+                "Bài 1. (2,0 điểm) Cho tam giác ABC.\n"
+                "a) (1,5 điểm) Chứng minh vuông.\n"
+                "b) (0,5 điểm) Tính diện tích.\n"
+            )
+            preview = await preview_markdown_questions(db, storage, settings, markdown=essay_md)
+            assert preview.total_items == 1
+            subs = preview.items[0].payload_json["sub_questions"]
+            assert [s["points"] for s in subs] == [None, None]
+
+            commit_req = DirectCommitRequest(
+                filename="tu_luan_khong_diem.md",
+                mode="unified_markdown",
+                markdown=essay_md,
+                create_exam=True,
+                exam_title="Đề tự luận tự nhập điểm",
+                items=[
+                    DirectCommitItemIn(
+                        item_index=it.item_index,
+                        exam_index=it.exam_index,
+                        part_label=it.part_label,
+                        question_number=it.question_number,
+                        question_type=it.question_type,
+                        cognitive_level=it.cognitive_level,
+                        stem_blocks=it.stem_blocks,  # type: ignore[arg-type]
+                        payload_json=it.payload_json,
+                        solution_blocks=it.solution_blocks,  # type: ignore[arg-type]
+                        source_label=it.source_label,
+                        match_status=it.match_status,
+                        warnings_json=it.warnings_json,
+                    )
+                    for it in preview.items
+                ],
+            )
+            out = await direct_commit_questions(db, storage, settings, commit_req)
+            created_job_id = out.import_job_id
+            created_q_ids = list(out.question_ids)
+            created_exam_id = out.exam_id
+
+            q_saved = await db.get(Question, created_q_ids[0])
+            assert q_saved is not None
+            assert q_saved.default_points is None
+            assert [s["points"] for s in q_saved.payload_json["sub_questions"]] == [None, None]
+    finally:
+        async with sm() as db:
+            if created_exam_id is not None:
+                ex = await db.get(Exam, created_exam_id)
+                if ex:
+                    await db.delete(ex)
+            for qid in created_q_ids:
+                q = await db.get(Question, qid)
+                if q:
+                    await db.delete(q)
+            if created_job_id is not None:
+                job = await db.get(ImportJob, created_job_id)
+                if job:
+                    jr_id = job.job_record_id
+                    await db.delete(job)
+                    jr = await db.get(JobRecord, jr_id)
+                    if jr:
+                        await db.delete(jr)
+            await db.commit()
+        await engine.dispose()

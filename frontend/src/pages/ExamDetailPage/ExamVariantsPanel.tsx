@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronUp,
   FileDown,
@@ -18,6 +19,7 @@ import type { ExamVariantOut, ExportJob } from "../../api/types";
 interface ExamVariantsPanelProps {
   examId: string;
   examTitle: string;
+  questionCount?: number;
   onExportVariant: (variant: ExamVariantOut) => void;
   onExportBundle: (defaultFormat: ExportJob["format"]) => void;
 }
@@ -25,6 +27,7 @@ interface ExamVariantsPanelProps {
 export function ExamVariantsPanel({
   examId,
   examTitle,
+  questionCount,
   onExportVariant,
   onExportBundle,
 }: ExamVariantsPanelProps) {
@@ -142,8 +145,8 @@ export function ExamVariantsPanel({
 
           <button
             type="submit"
-            disabled={generateVariants.isPending}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            disabled={generateVariants.isPending || questionCount === 0}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {generateVariants.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -153,6 +156,17 @@ export function ExamVariantsPanel({
             {generateVariants.isPending ? "Đang trộn đề..." : "Tạo / Trộn lại các mã đề"}
           </button>
         </div>
+
+        {questionCount === 0 && (
+          <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              Đề thi chưa có câu hỏi nào được lưu. Hãy quay lại tab{" "}
+              <strong>Cấu trúc &amp; Câu hỏi</strong> để thêm câu hỏi và lưu cấu trúc trước khi
+              trộn mã đề.
+            </span>
+          </div>
+        )}
 
         {statusMsg && (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">

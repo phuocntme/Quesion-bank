@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.models.exam import Exam
 from app.models.exam_variant import ExamVariant
 from app.models.question import Question
@@ -218,6 +218,14 @@ async def generate_exam_variants(
     if not codes or len(codes) != len(set(codes)):
         raise ConflictError("Danh sách mã đề không được trống hoặc trùng lặp.")
 
+    exam_detail = (await hydrate_exams(db, [exam]))[0]
+    q_ids = {it.question_id for sec in exam_detail.sections for it in sec.items}
+    if not q_ids:
+        raise BadRequestError(
+            "Đề thi chưa có câu hỏi nào được lưu. "
+            "Hãy thêm câu hỏi và bấm 'Lưu cấu trúc' trước khi trộn mã đề."
+        )
+
     if payload.replace_existing:
         await db.execute(delete(ExamVariant).where(ExamVariant.exam_id == exam_id))
         await db.flush()
@@ -237,12 +245,9 @@ async def generate_exam_variants(
         if existing_codes:
             raise ConflictError(f"Mã đề {', '.join(sorted(existing_codes))} đã tồn tại.")
 
-    exam_detail = (await hydrate_exams(db, [exam]))[0]
-    q_ids = {it.question_id for sec in exam_detail.sections for it in sec.items}
     q_map: dict[uuid.UUID, Question] = {}
-    if q_ids:
-        q_res = await db.execute(select(Question).where(Question.id.in_(q_ids)))
-        q_map = {q.id: q for q in q_res.scalars().all()}
+    q_res = await db.execute(select(Question).where(Question.id.in_(q_ids)))
+    q_map = {q.id: q for q in q_res.scalars().all()}
 
     variants: list[ExamVariant] = []
     for idx, code in enumerate(codes):

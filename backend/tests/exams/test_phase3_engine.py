@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.core.config import DEFAULT_OWNER_ID, Settings
-from app.core.exceptions import ConflictError
+from app.core.exceptions import BadRequestError, ConflictError
 from app.core.storage import LocalVolumeStorage
 from app.models.blueprint import ExamBlueprint
 from app.models.exam import Exam, ExamItem
@@ -26,6 +26,7 @@ from app.models.question import Question, QuestionTaxonomy
 from app.models.taxonomy import TaxonomyNode
 from app.schemas.blueprints import ExamBlueprintCreate, ExamBlueprintUpdate
 from app.schemas.exams import (
+    ExamCreate,
     ExamGenerateRequest,
     ExamItemSwapRequest,
     ExamVariantsGenerateRequest,
@@ -39,6 +40,7 @@ from app.services.dedup.service import (
     find_duplicates_for_text,
 )
 from app.services.exams.generator import generate_exam_from_matrix, swap_exam_item
+from app.services.exams.service import create_exam as create_exam_svc
 from app.services.exams.service import get_exam as get_exam_svc
 from app.services.exams.shuffler import build_variant_permutation, generate_exam_variants
 from app.services.exports.service import start_export
@@ -411,7 +413,13 @@ async def test_phase3_blueprint_generator_shuffler_and_bundle_zip(tmp_path: Path
 
             # Seed reproducibility + lock_position + option D lock + TF shuffle_options_locked check
             locked_orig_qid = str(swapped.sections[0].items[0].question_id)
-            q_map = {q.id: q for q in (q_mcq1, q_mcq2, q_mcq_swap, q_tf, q_sa)}
+            used_q_ids = {it.question_id for sec in swapped.sections for it in sec.items}
+            q_map = {
+                q.id: q
+                for q in (await db.execute(select(Question).where(Question.id.in_(used_q_ids))))
+                .scalars()
+                .all()
+            }
             for v in variants:
                 # Re-running permutation with exact seed must match 100%
                 perm_again, ak_again = build_variant_permutation(
@@ -509,6 +517,100 @@ async def test_phase3_blueprint_generator_shuffler_and_bundle_zip(tmp_path: Path
                 qo = await db.get(Question, qid)
                 if qo:
                     await db.delete(qo)
+            for tid in created_tax_ids:
+                to = await db.get(TaxonomyNode, tid)
+                if to:
+                    await db.delete(to)
+            await db.commit()
+        await engine.dispose()
+
+
+async def test_empty_exam_safeguards_and_blueprint_section_init(tmp_path: Path) -> None:
+    engine, sm = await _get_pg_sm()
+    created_exam_ids: list[uuid.UUID] = []
+    created_tax_ids: list[uuid.UUID] = []
+
+    try:
+        async with sm() as db:
+            sys_bp = (
+                await db.execute(select(ExamBlueprint).where(ExamBlueprint.code == "cv_7991_thpt"))
+            ).scalar_one()
+
+            # 1) create_exam with blueprint_id and empty sections initializes blueprint skeleton
+            blank_exam = await create_exam_svc(
+                db,
+                ExamCreate(
+                    title="Đề tạo từ blueprint không câu hỏi",
+                    blueprint_id=sys_bp.id,
+                    duration_minutes=sys_bp.duration_minutes,
+                    total_points=sys_bp.total_points,
+                ),
+            )
+            created_exam_ids.append(blank_exam.id)
+            assert [s.part_label for s in blank_exam.sections] == ["I", "II", "III", "IV"]
+            assert all(len(s.items) == 0 for s in blank_exam.sections)
+
+            # 2) generate_exam_variants & start_export must reject 0-question exams cleanly
+            with pytest.raises(BadRequestError):
+                await generate_exam_variants(
+                    db,
+                    blank_exam.id,
+                    ExamVariantsGenerateRequest(variant_codes=["101"]),
+                )
+
+            storage = LocalVolumeStorage(str(tmp_path / "media"))
+            cfg = Settings(
+                media_root=str(tmp_path / "media"),
+                task_execution_mode="inline",
+                media_serve_mode="direct",
+            )
+            with pytest.raises(BadRequestError):
+                await start_export(
+                    db,
+                    storage,
+                    cfg,
+                    sm,
+                    ExportCreate(
+                        target_type="exam",
+                        target_id=blank_exam.id,
+                        format="pdf",
+                        mode="exam_only",
+                    ),
+                )
+
+            # 3) generate_exam_from_matrix rejects 0 matches instead of creating empty exam
+            empty_tax = TaxonomyNode(
+                id=uuid.uuid4(),
+                name=f"Thư mục trống {uuid.uuid4().hex[:6]}",
+                level_kind="chapter",
+            )
+            db.add(empty_tax)
+            await db.commit()
+            created_tax_ids.append(empty_tax.id)
+
+            with pytest.raises(BadRequestError):
+                await generate_exam_from_matrix(
+                    db,
+                    ExamGenerateRequest(
+                        title="Đề ma trận trống",
+                        blueprint_id=sys_bp.id,
+                        slots=[
+                            MatrixSlotIn(
+                                part_label="I",
+                                question_type="mcq",
+                                taxonomy_node_ids=[empty_tax.id],
+                                count=4,
+                                points_each=0.25,
+                            )
+                        ],
+                    ),
+                )
+    finally:
+        async with sm() as db:
+            for xid in created_exam_ids:
+                xo = await db.get(Exam, xid)
+                if xo:
+                    await db.delete(xo)
             for tid in created_tax_ids:
                 to = await db.get(TaxonomyNode, tid)
                 if to:

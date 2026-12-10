@@ -9,22 +9,28 @@ from typing import Any
 from app.services.ingestion.docx_reader import ParagraphNode, TableNode
 from app.services.ingestion.table_classifier import ClassifiedTable, classify_table
 
-_PART_RE = re.compile(r"^PHẦN\s+(IV|III|II|I|4|3|2|1|A|B)\b(.*)$", re.IGNORECASE)
+_DECOR_PREFIX = r"(?:[»►▶•❖◆▪☞✍✓✔\-–—\*]+\s*)?"
+_PART_RE = re.compile(r"^PHẦN\s+(IV|III|II|I|4|3|2|1|A|B|C|D)\b(.*)$", re.IGNORECASE)
 _ARABIC_TO_ROMAN = {"1": "I", "2": "II", "3": "III", "4": "IV"}
 _ALT_ESSAY_HDR_RE = re.compile(
     r"^(?:(?:(?:PHẦN|MỤC)\s+)?(?:[IVX]+\.?|[A-D]\.?|\d+[\.\)])\s*)?"
     r"(?:TỰ\s*LUẬN|PHẦN\s+TỰ\s*LUẬN|BÀI\s+TẬP\s+TỰ\s*LUẬN)\b",
     re.IGNORECASE,
 )
+_TOAN_TU_TAM_PART_RE = re.compile(
+    rf"^{_DECOR_PREFIX}([A-D])\.\s*(?:Câu\s+hỏi\s*[–\-]\s*)?"
+    r"(Trả\s+lời\s+trắc\s+nghiệm|Trả\s+lời\s+đúng\s*/?\s*sai|Trả\s+lời\s+ngắn|Tự\s+luận)\b",
+    re.IGNORECASE,
+)
 _QUESTION_RE = re.compile(
-    r"^(?:Câu|Bài)\s+(\d+)\s*(?:(?:\(\s*\d+(?:[.,]\d+)?\s*điểm\s*\)\s*[\.:]?)|[\.:])\s*(.*)$",
+    rf"^{_DECOR_PREFIX}(?:Câu|Bài)\s+(\d+)\s*(?:(?:\(\s*\d+(?:[.,]\d+)?\s*điểm\s*\)\s*[\.:]?)|[\.:])\s*(.*)$",
     re.IGNORECASE,
 )
 _BAI_PREFIX_RE = re.compile(
-    r"^Bài\s+\d+\s*(?:[\.:]|\(\s*\d+(?:[.,]\d+)?\s*điểm\s*\))",
+    rf"^{_DECOR_PREFIX}Bài\s+\d+\s*(?:[\.:]|\(\s*\d+(?:[.,]\d+)?\s*điểm\s*\))",
     re.IGNORECASE,
 )
-_SUBQ_RE = re.compile(r"^\s*([a-d])\)\s*(.*)$")
+_SUBQ_RE = re.compile(r"^\s*(?:\(([a-d])\)|([a-d])\))\s*(.*)$")
 _ESSAY_SUBQ_RE = re.compile(r"^\s*(?:([a-f])\)\s*|([a-f])\.\s+|(\d+)[\)\.]\s+)(.*)$")
 _ESSAY_POINTS_START_RE = re.compile(r"^\(\s*(\d+(?:[.,]\d+)?)\s*điểm\s*\)\s*", re.IGNORECASE)
 _ESSAY_POINTS_RE = re.compile(r"\(\s*(\d+(?:[.,]\d+)?)\s*điểm\s*\)\s*\.?\s*$", re.IGNORECASE)
@@ -35,6 +41,10 @@ def detect_part_header(plain: str) -> str | None:
     text = plain.strip()
     if not text:
         return None
+    m_ttt = _TOAN_TU_TAM_PART_RE.match(text)
+    if m_ttt:
+        letter = m_ttt.group(1).upper()
+        return {"A": "I", "B": "II", "C": "III", "D": "IV"}.get(letter)
     if (
         len(text) <= 90
         and "$" not in text
@@ -54,11 +64,7 @@ def detect_part_header(plain: str) -> str | None:
         return "IV"
     if raw in _ARABIC_TO_ROMAN:
         return _ARABIC_TO_ROMAN[raw]
-    if raw == "A":
-        return "I"
-    if raw == "B":
-        return "II"
-    return raw
+    return {"A": "I", "B": "II", "C": "III", "D": "IV"}.get(raw, raw)
 
 
 def _extract_essay_sub_prompt_and_points(raw: str) -> tuple[str, float | None]:
@@ -87,9 +93,12 @@ _SOLUTION_HDR_RE = re.compile(
 _EXAM_PARA_HDR_RE = re.compile(r"^ĐỀ\s*SỐ\s*(\d+)\b", re.IGNORECASE)
 _END_MARKER_RE = re.compile(r"^[\s\-—–]*(?:HẾT|HẾT\s*ĐỀ)[\s\-—–]*$", re.IGNORECASE)
 _STUDENT_INFO_RE = re.compile(r"^Họ\s*và\s*tên\s*:", re.IGNORECASE)
-_SHORT_ANS_LINE_RE = re.compile(r"^\s*Đáp\s*số\s*:\s*(.+)$", re.IGNORECASE)
-_SOLUTION_START_RE = re.compile(r"^\s*Lời\s*giải\s*[\.:]?\s*(.*)$", re.IGNORECASE)
-_CHOOSE_ANS_RE = re.compile(r"(?:Chọn|Đáp\s*án)\s*:?\s*([A-D])\b", re.IGNORECASE)
+_SHORT_ANS_LINE_RE = re.compile(
+    rf"^\s*{_DECOR_PREFIX}(?:Đáp\s*số|Trả\s*lời)\s*:\s*(.+)$", re.IGNORECASE
+)
+_SOLUTION_START_RE = re.compile(rf"^\s*{_DECOR_PREFIX}Lời\s*giải\s*[\.:]?\s*(.*)$", re.IGNORECASE)
+_CHOOSE_ANS_RE = re.compile(rf"(?:{_DECOR_PREFIX}Chọn|Đáp\s*án)\s*:?\s*([A-D])\b", re.IGNORECASE)
+_TF_CHOOSE_RE = re.compile(rf"^\s*{_DECOR_PREFIX}Chọn\s+(ĐÚNG|SAI)\b", re.IGNORECASE)
 
 _PART_TO_TYPE = {
     "I": "mcq",
@@ -109,6 +118,7 @@ class SegmentedExamQuestion:
     payload_json: dict[str, Any] = field(default_factory=dict)
     has_ole_object: bool = False
     unsupported_omml_tags: list[str] = field(default_factory=list)
+    inline_solution: SegmentedSolutionQuestion | None = None
 
 
 @dataclass(slots=True)
@@ -226,11 +236,26 @@ def _strip_tf_badge(raw_text: str) -> tuple[str, bool | None]:
     return clean, (label == "đúng")
 
 
+def _unwrap_single_cell_tables(
+    nodes: list[ParagraphNode | TableNode],
+) -> list[ParagraphNode | TableNode]:
+    """Unwrap 1x1 layout/banner Word tables (section headers, Chọn D badges) into paragraphs."""
+    out: list[ParagraphNode | TableNode] = []
+    for node in nodes:
+        if isinstance(node, TableNode) and len(node.rows) == 1 and len(node.rows[0]) == 1:
+            out.extend(node.rows[0][0].paragraphs)
+        else:
+            out.append(node)
+    return out
+
+
 def extract_combined_streams(nodes: list[ParagraphNode | TableNode]) -> list[ExamStreamBundle]:
     """Split a combined DOCX node stream into per-exam (exam, answer_key, solution) bundles."""
+    nodes = _unwrap_single_cell_tables(nodes)
     bundles: dict[int, ExamStreamBundle] = {}
     current_exam = 1
     current_stream = "exam"
+    saw_question_in_exam = False
 
     def ensure_bundle(idx: int) -> ExamStreamBundle:
         if idx not in bundles:
@@ -243,6 +268,7 @@ def extract_combined_streams(nodes: list[ParagraphNode | TableNode]) -> list[Exa
             if classified.kind == "exam_header" and classified.exam_index is not None:
                 current_exam = classified.exam_index
                 current_stream = "exam"
+                saw_question_in_exam = False
                 ensure_bundle(current_exam)
                 continue
         elif isinstance(node, ParagraphNode):
@@ -251,6 +277,7 @@ def extract_combined_streams(nodes: list[ParagraphNode | TableNode]) -> list[Exa
             if m_ex:
                 current_exam = int(m_ex.group(1))
                 current_stream = "exam"
+                saw_question_in_exam = False
                 ensure_bundle(current_exam)
                 continue
             m_ak = _ANSWER_KEY_HDR_RE.match(plain)
@@ -263,12 +290,23 @@ def extract_combined_streams(nodes: list[ParagraphNode | TableNode]) -> list[Exa
                 continue
             m_sol = _SOLUTION_HDR_RE.match(plain)
             if m_sol:
-                sol_num = m_sol.group(1) or m_sol.group(2)
-                if sol_num:
-                    current_exam = int(sol_num)
-                current_stream = "solution"
-                ensure_bundle(current_exam)
+                # Only switch to separate solution stream if questions already appeared earlier
+                # (skip top banners like "PHẦN LỜI GIẢI CHI TIẾT" in inline-solution DOCXs)
+                if saw_question_in_exam:
+                    sol_num = m_sol.group(1) or m_sol.group(2)
+                    if sol_num:
+                        current_exam = int(sol_num)
+                    current_stream = "solution"
+                    ensure_bundle(current_exam)
                 continue
+            m_q_chk = _QUESTION_RE.match(plain)
+            if m_q_chk:
+                tail_chk = m_q_chk.group(2).strip()
+                if current_stream == "answer_key" and not re.match(
+                    r"^(?:[A-D]\s*$|Đáp\s*(?:án|số)\s*:)", tail_chk, re.IGNORECASE
+                ):
+                    current_stream = "exam"
+                saw_question_in_exam = True
 
         bundle = ensure_bundle(current_exam)
         if current_stream == "exam":
@@ -316,14 +354,61 @@ def extract_exam_stream(
     exam_index: int = 1,
 ) -> list[SegmentedExamQuestion]:
     """Parse exam question stems, tables, figures, options, statements, and essay sub-questions."""
+    nodes = _unwrap_single_cell_tables(nodes)
     questions: list[SegmentedExamQuestion] = []
     current_part: str | None = None
     current_q: SegmentedExamQuestion | None = None
     in_options_or_subs = False
+    in_inline_solution = False
+    inline_tf_stmt_key: str | None = None
+    inline_essay_sub_key: str | None = None
     current_sub_idx: int | None = None
     q_started_with_bai = False
     q_had_explicit_part = False
     q_header_has_points = False
+
+    def _ingest_inline_solution_para(sol: SegmentedSolutionQuestion, node: ParagraphNode) -> None:
+        nonlocal inline_tf_stmt_key, inline_essay_sub_key
+        plain_p = node.plain_text.strip()
+        rendered_p = node.text.strip()
+
+        if sol.question_type == "mcq":
+            m_choose = _CHOOSE_ANS_RE.search(plain_p)
+            if m_choose:
+                sol.mcq_correct_key = m_choose.group(1).upper()
+
+        if sol.question_type == "short_answer":
+            m_sa = _SHORT_ANS_LINE_RE.match(plain_p)
+            if m_sa:
+                sol.short_answer_display = re.sub(r"\s+", "", m_sa.group(1))
+
+        blocks_p = _para_to_blocks(node)
+        sol.solution_blocks.extend(blocks_p)
+
+        if sol.question_type == "true_false":
+            m_sub = _SUBQ_RE.match(rendered_p)
+            if m_sub:
+                inline_tf_stmt_key = (m_sub.group(1) or m_sub.group(2)).lower()
+                sub_text = m_sub.group(3).strip()
+                sol.tf_explanations.setdefault(inline_tf_stmt_key, []).extend(
+                    _para_to_blocks(node, text_override=sub_text)
+                )
+                return
+            m_tf_ans = _TF_CHOOSE_RE.match(plain_p)
+            if m_tf_ans and inline_tf_stmt_key is not None:
+                sol.tf_answers[inline_tf_stmt_key] = m_tf_ans.group(1).lower() == "đúng"
+            if inline_tf_stmt_key is not None:
+                sol.tf_explanations.setdefault(inline_tf_stmt_key, []).extend(blocks_p)
+        elif sol.question_type in ("essay", "mcq"):
+            m_sub = _ESSAY_SUBQ_RE.match(rendered_p)
+            if m_sub:
+                inline_essay_sub_key = (m_sub.group(1) or m_sub.group(2) or m_sub.group(3)).lower()
+                sub_text = m_sub.group(4).strip()
+                sol.essay_sub_solutions.setdefault(inline_essay_sub_key, []).extend(
+                    _para_to_blocks(node, text_override=sub_text)
+                )
+            elif inline_essay_sub_key is not None:
+                sol.essay_sub_solutions.setdefault(inline_essay_sub_key, []).extend(blocks_p)
 
     def _maybe_reclassify_as_essay(q: SegmentedExamQuestion) -> None:
         if q.question_type != "mcq" or q.payload_json.get("options"):
@@ -375,13 +460,22 @@ def extract_exam_stream(
         q.payload_json = {"sub_questions": sub_questions}
 
     def flush_question() -> None:
-        nonlocal current_q, in_options_or_subs, current_sub_idx
+        nonlocal \
+            current_q, \
+            in_options_or_subs, \
+            in_inline_solution, \
+            inline_tf_stmt_key, \
+            inline_essay_sub_key, \
+            current_sub_idx
         nonlocal q_started_with_bai, q_had_explicit_part, q_header_has_points
         if current_q is not None:
             _maybe_reclassify_as_essay(current_q)
             questions.append(current_q)
         current_q = None
         in_options_or_subs = False
+        in_inline_solution = False
+        inline_tf_stmt_key = None
+        inline_essay_sub_key = None
         current_sub_idx = None
         q_started_with_bai = False
         q_had_explicit_part = False
@@ -392,13 +486,29 @@ def extract_exam_stream(
             classified, block = _table_to_block(node)
             if classified.kind == "exam_header":
                 continue
-            if current_q is not None and block is not None:
-                if current_q.question_type == "essay" and current_sub_idx is not None:
-                    current_q.payload_json["sub_questions"][current_sub_idx][
-                        "prompt_blocks"
-                    ].append(block)
-                else:
-                    current_q.stem_blocks.append(block)
+            if current_q is not None:
+                if in_inline_solution and current_q.inline_solution is not None:
+                    if block is not None:
+                        current_q.inline_solution.solution_blocks.append(block)
+                    continue
+                if (
+                    classified.kind == "tf_statements_table"
+                    and current_q.question_type == "true_false"
+                ):
+                    current_q.payload_json["statements"].extend(classified.statements)
+                    in_options_or_subs = True
+                    continue
+                if classified.kind == "mcq_options_table" and current_q.question_type == "mcq":
+                    current_q.payload_json["options"].extend(classified.mcq_options)
+                    in_options_or_subs = True
+                    continue
+                if block is not None:
+                    if current_q.question_type == "essay" and current_sub_idx is not None:
+                        current_q.payload_json["sub_questions"][current_sub_idx][
+                            "prompt_blocks"
+                        ].append(block)
+                    else:
+                        current_q.stem_blocks.append(block)
             continue
 
         plain = node.plain_text.strip()
@@ -483,6 +593,38 @@ def extract_exam_stream(
 
         rendered = node.text.strip()
 
+        if not in_inline_solution:
+            m_sol_start = _SOLUTION_START_RE.match(plain)
+            if m_sol_start or (
+                current_q.question_type == "short_answer" and _SHORT_ANS_LINE_RE.match(plain)
+            ):
+                in_inline_solution = True
+                inline_sol = SegmentedSolutionQuestion(
+                    exam_index=exam_index,
+                    part_label=current_q.part_label,
+                    question_number=current_q.question_number,
+                    question_type=current_q.question_type,
+                )
+                current_q.inline_solution = inline_sol
+                if m_sol_start:
+                    m_sol_r = _SOLUTION_START_RE.match(rendered)
+                    tail_r = m_sol_r.group(1).strip() if m_sol_r else m_sol_start.group(1).strip()
+                    if tail_r or node.image_sha256s:
+                        tail_node = ParagraphNode(
+                            segments=node.segments,
+                            text=tail_r,
+                            plain_text=m_sol_start.group(1).strip(),
+                            image_sha256s=node.image_sha256s,
+                        )
+                        _ingest_inline_solution_para(inline_sol, tail_node)
+                else:
+                    _ingest_inline_solution_para(inline_sol, node)
+                continue
+        else:
+            assert current_q.inline_solution is not None
+            _ingest_inline_solution_para(current_q.inline_solution, node)
+            continue
+
         if current_q.question_type == "mcq":
             opts = _split_mcq_options_from_text(rendered)
             if opts:
@@ -507,8 +649,8 @@ def extract_exam_stream(
             m_sub = _SUBQ_RE.match(rendered)
             if m_sub:
                 in_options_or_subs = True
-                stmt_key = m_sub.group(1).lower()
-                stmt_text = m_sub.group(2).strip()
+                stmt_key = (m_sub.group(1) or m_sub.group(2)).lower()
+                stmt_text = m_sub.group(3).strip()
                 blocks = _para_to_blocks(node, text_override=stmt_text)
                 current_q.payload_json["statements"].append(
                     {
@@ -561,6 +703,7 @@ def extract_solution_stream(
     exam_index: int = 1,
 ) -> tuple[list[SegmentedSolutionQuestion], dict[tuple[str, int], Any]]:
     """Parse detailed solution stream and any embedded answer-key tables."""
+    nodes = _unwrap_single_cell_tables(nodes)
     solutions: list[SegmentedSolutionQuestion] = []
     embedded_keys: dict[tuple[str, int], Any] = {}
 
@@ -665,8 +808,8 @@ def extract_solution_stream(
             elif current_sol.question_type == "true_false":
                 m_sub = _SUBQ_RE.match(rendered)
                 if m_sub:
-                    stmt_key = m_sub.group(1).lower()
-                    _, bool_val = _strip_tf_badge(m_sub.group(2))
+                    stmt_key = (m_sub.group(1) or m_sub.group(2)).lower()
+                    _, bool_val = _strip_tf_badge(m_sub.group(3))
                     if bool_val is not None:
                         current_sol.tf_answers[stmt_key] = bool_val
             continue
@@ -688,13 +831,19 @@ def extract_solution_stream(
         if current_sol.question_type == "true_false":
             m_sub = _SUBQ_RE.match(rendered)
             if m_sub:
-                current_tf_stmt_key = m_sub.group(1).lower()
-                sub_text = m_sub.group(2).strip()
+                current_tf_stmt_key = (m_sub.group(1) or m_sub.group(2)).lower()
+                sub_text = m_sub.group(3).strip()
                 current_sol.tf_explanations.setdefault(current_tf_stmt_key, []).extend(
                     _para_to_blocks(node, text_override=sub_text)
                 )
-            elif current_tf_stmt_key is not None:
-                current_sol.tf_explanations.setdefault(current_tf_stmt_key, []).extend(blocks)
+            else:
+                m_tf_ans = _TF_CHOOSE_RE.match(plain)
+                if m_tf_ans and current_tf_stmt_key is not None:
+                    current_sol.tf_answers[current_tf_stmt_key] = (
+                        m_tf_ans.group(1).lower() == "đúng"
+                    )
+                if current_tf_stmt_key is not None:
+                    current_sol.tf_explanations.setdefault(current_tf_stmt_key, []).extend(blocks)
         elif current_sol.question_type in ("essay", "mcq"):
             m_sub = _ESSAY_SUBQ_RE.match(rendered)
             if m_sub:

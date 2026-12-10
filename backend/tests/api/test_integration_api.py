@@ -79,10 +79,12 @@ async def test_integration_taxonomy_questions_versioning_and_docx_import(tmp_pat
             bp_codes = {b["code"] for b in r_bps.json()}
             assert {"cv_7991_thpt", "tn_thpt_2025"}.issubset(bp_codes)
 
-            # 2. Taxonomy starts empty and supports unlimited tree + cycle guard
+            # 2. Taxonomy supports unlimited tree + cycle guard (safe on populated dev DB)
             r_tree_init = await client.get("/api/taxonomy/tree")
             assert r_tree_init.status_code == 200
-            assert r_tree_init.json() == []
+            init_tree = r_tree_init.json()
+            assert isinstance(init_tree, list)
+            assert not any(n["name"] == "Toán 12 Test" for n in init_tree)
 
             r_root = await client.post(
                 "/api/taxonomy",

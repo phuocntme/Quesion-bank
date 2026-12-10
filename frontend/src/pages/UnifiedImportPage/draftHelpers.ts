@@ -19,7 +19,7 @@ export interface DraftQuestionItem extends UnifiedPreviewItem {
 
 export function createEmptyEssaySubQuestion(
   key: string,
-  points: number | null = 1,
+  points: number | null = null,
 ): EssaySubQuestion {
   return {
     key,
@@ -55,8 +55,8 @@ export function makeDefaultPayloadForType(questionType: QuestionType): Record<st
   }
   return {
     sub_questions: [
-      createEmptyEssaySubQuestion("a", 1),
-      createEmptyEssaySubQuestion("b", 1),
+      createEmptyEssaySubQuestion("a", null),
+      createEmptyEssaySubQuestion("b", null),
     ],
   };
 }
@@ -89,7 +89,7 @@ export function ensurePayloadForType(
     ? currentPayload.sub_questions
     : [];
   return {
-    sub_questions: existingSubs.length > 0 ? existingSubs : [createEmptyEssaySubQuestion("a", 1)],
+    sub_questions: existingSubs.length > 0 ? existingSubs : [createEmptyEssaySubQuestion("a", null)],
   };
 }
 
@@ -128,10 +128,16 @@ export function toDraftQuestionItem(
   idx: number,
   sourcePage?: number,
 ): DraftQuestionItem {
+  const normalizedPayload = ensurePayloadForType(item.question_type, item.payload_json ?? {});
+  if (item.question_type === "essay" && Array.isArray(normalizedPayload.sub_questions)) {
+    normalizedPayload.sub_questions = (normalizedPayload.sub_questions as EssaySubQuestion[]).map(
+      (s) => ({ ...s, points: null }),
+    );
+  }
   return {
     ...item,
     uid: `parsed-${sourcePage ?? 0}-${idx}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    payload_json: ensurePayloadForType(item.question_type, item.payload_json ?? {}),
+    payload_json: normalizedPayload,
     selected: true,
     sourcePage,
   };
@@ -380,7 +386,7 @@ export function absorbDraftAsEssaySubQuestion(
   const newSub: EssaySubQuestion = {
     key: nextKey,
     prompt_blocks: promptBlocks.length > 0 ? promptBlocks : [{ type: "rich_text", text: "" }],
-    points: 1,
+    points: null,
     solution_blocks: solBlocks,
     rubric_notes: "",
   };
@@ -476,34 +482,72 @@ export function hasUnbalancedMathDelimiters(text: string): boolean {
   return singleCount % 2 === 1;
 }
 
-function collectQuestionRichTexts(item: DraftQuestionItem): string[] {
-  const texts: string[] = [];
-  const pushBlocks = (blocks?: ContentBlock[]) => {
+export interface DraftQuestionIssue {
+  kind: "latex" | "readiness";
+  location: string;
+  message: string;
+}
+
+export function formatQuestionShortLabel(item: DraftQuestionItem): string {
+  if (item.question_type === "essay") {
+    const subCount =
+      ((item.payload_json?.sub_questions as EssaySubQuestion[] | undefined)?.length ?? 0);
+    return `Bài ${item.question_number}${subCount > 0 ? ` (${subCount} ý)` : ""}`;
+  }
+  return `P${item.part_label}·C${item.question_number}`;
+}
+
+export function getDraftQuestionIssues(item: DraftQuestionItem): DraftQuestionIssue[] {
+  const issues: DraftQuestionIssue[] = [];
+  const checkBlocks = (blocks: ContentBlock[] | undefined, location: string) => {
     for (const b of blocks ?? []) {
-      if (b.type === "rich_text" && b.text) texts.push(b.text);
+      if (b.type === "rich_text" && b.text && hasUnbalancedMathDelimiters(b.text)) {
+        issues.push({
+          kind: "latex",
+          location,
+          message: "Lệch hoặc thiếu dấu $ / $$ (cần đóng mở đủ cặp)",
+        });
+        break;
+      }
     }
   };
-  pushBlocks(item.stem_blocks);
-  pushBlocks(item.solution_blocks);
+
+  checkBlocks(item.stem_blocks, "Đề bài");
+
   const payload = item.payload_json ?? {};
   for (const opt of (payload.options as McqOption[] | undefined) ?? []) {
-    pushBlocks(opt.blocks);
+    checkBlocks(opt.blocks, `Đáp án ${opt.key}`);
   }
   for (const stmt of (payload.statements as TrueFalseStatement[] | undefined) ?? []) {
-    pushBlocks(stmt.blocks);
-    pushBlocks(stmt.explanation_blocks);
+    checkBlocks(stmt.blocks, `Ý ${stmt.key})`);
+    checkBlocks(stmt.explanation_blocks, `Giải thích ý ${stmt.key})`);
   }
-  for (const sub of (payload.sub_questions as EssaySubQuestion[] | undefined) ?? []) {
-    pushBlocks(sub.prompt_blocks);
-    pushBlocks(sub.solution_blocks);
+  const subLetters = ["a", "b", "c", "d", "e", "f"];
+  const subs = (payload.sub_questions as EssaySubQuestion[] | undefined) ?? [];
+  subs.forEach((sub, idx) => {
+    const label = sub.key?.trim() || subLetters[idx] || String(idx + 1);
+    checkBlocks(sub.prompt_blocks, `Ý ${label})`);
+    checkBlocks(sub.solution_blocks, `Lời giải ý ${label})`);
+  });
+
+  checkBlocks(item.solution_blocks, "Lời giải");
+
+  const readiness = getDraftReadiness(item);
+  if (!readiness.ok && readiness.hint) {
+    issues.push({
+      kind: "readiness",
+      location: "Trạng thái câu",
+      message: readiness.hint,
+    });
   }
-  return texts;
+
+  return issues;
 }
 
 export function countLatexSyntaxIssues(items: DraftQuestionItem[]): number {
   let count = 0;
   for (const item of items) {
-    if (collectQuestionRichTexts(item).some(hasUnbalancedMathDelimiters)) {
+    if (getDraftQuestionIssues(item).some((issue) => issue.kind === "latex")) {
       count += 1;
     }
   }

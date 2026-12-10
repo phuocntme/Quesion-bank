@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, BookOpen, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
-import { Link } from "react-router-dom";
+import { AlertCircle, AlertTriangle, BookOpen, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   useConvertDocument,
   useCreateOcrSession,
@@ -11,6 +11,7 @@ import {
   usePreviewMarkdown,
   useRunOcrPage,
   useRunOcrRegion,
+  useTaxonomyTree,
 } from "../../api/hooks";
 import type {
   ContentBlock,
@@ -21,9 +22,12 @@ import type {
   OcrInspectOut,
   OcrSessionOut,
   QuestionType,
+  SourcePage,
   UnifiedAsset,
 } from "../../api/types";
+import { QuickFolderSelector } from "../../components/folders/QuickFolderSelector";
 import type { NormalizedBox } from "../../components/ocr/RegionCropCanvas";
+import { flattenTaxonomyTree } from "../../utils/labels";
 import {
   absorbDraftAsEssaySubQuestion,
   appendFigureBlock,
@@ -32,6 +36,8 @@ import {
   createEmptyDraftQuestion,
   createFallbackDraftFromText,
   type DraftQuestionItem,
+  formatQuestionShortLabel,
+  getDraftQuestionIssues,
   getNextQuestionNumberForType,
   mergeDraftIntoPrevious,
   stitchPageTexts,
@@ -43,7 +49,10 @@ import { QuestionFinalPreviewColumn } from "./QuestionFinalPreviewColumn";
 import { QuestionTemplateEditorColumn } from "./QuestionTemplateEditorColumn";
 
 export function UnifiedImportPage() {
+  const [searchParams] = useSearchParams();
   const { data: ocrHealth } = useOcrHealth();
+  const { data: folderTree = [] } = useTaxonomyTree();
+  const flatFolders = useMemo(() => flattenTaxonomyTree(folderTree), [folderTree]);
 
   const convertDocument = useConvertDocument();
   const previewMarkdown = usePreviewMarkdown();
@@ -63,6 +72,8 @@ export function UnifiedImportPage() {
   const [detectedKind, setDetectedKind] = useState<DetectedFileKind | null>(null);
   const [docxAssets, setDocxAssets] = useState<UnifiedAsset[]>([]);
   const [rawTexSource, setRawTexSource] = useState<string | null>(null);
+  const [sourcePages, setSourcePages] = useState<SourcePage[]>([]);
+  const [solutionSourcePages, setSolutionSourcePages] = useState<SourcePage[]>([]);
 
   // OCR workspace state
   const [inspectMeta, setInspectMeta] = useState<OcrInspectOut | null>(null);
@@ -96,6 +107,9 @@ export function UnifiedImportPage() {
   const [activeSubIdx, setActiveSubIdx] = useState<number | null>(null);
 
   // Commit options & result
+  const [targetFolderId, setTargetFolderId] = useState<string>(
+    () => searchParams.get("folder") ?? "",
+  );
   const [createExam, setCreateExam] = useState(false);
   const [examTitle, setExamTitle] = useState("");
   const [confirmSyntaxWarning, setConfirmSyntaxWarning] = useState(false);
@@ -122,6 +136,26 @@ export function UnifiedImportPage() {
     () => countLatexSyntaxIssues(selectedQuestions),
     [selectedQuestions],
   );
+  const issueEntries = useMemo(
+    () =>
+      questions
+        .map((q, idx) => ({
+          idx,
+          uid: q.uid,
+          label: formatQuestionShortLabel(q),
+          selected: q.selected,
+          issues: getDraftQuestionIssues(q),
+        }))
+        .filter((entry) => entry.issues.length > 0),
+    [questions],
+  );
+  const latexIssueEntries = useMemo(
+    () =>
+      issueEntries.filter(
+        (entry) => entry.selected && entry.issues.some((issue) => issue.kind === "latex"),
+      ),
+    [issueEntries],
+  );
   const showSyntaxConfirm = confirmSyntaxWarning && latexIssueCount > 0;
 
   const activePageBlocks = useMemo(() => {
@@ -133,6 +167,13 @@ export function UnifiedImportPage() {
   function selectQuestionIdx(idx: number) {
     setActiveIdx(idx);
     setActiveSubIdx(null);
+  }
+
+  function handleJumpToNextIssue(onlyLatex = false) {
+    const pool = onlyLatex && latexIssueEntries.length > 0 ? latexIssueEntries : issueEntries;
+    if (pool.length === 0) return;
+    const next = pool.find((entry) => entry.idx > activeIdx) ?? pool[0];
+    selectQuestionIdx(next.idx);
   }
 
   function applyBlockTransformToActive(
@@ -187,6 +228,8 @@ export function UnifiedImportPage() {
     setCommitResult(null);
     setDocxAssets([]);
     setRawTexSource(null);
+    setSourcePages([]);
+    setSolutionSourcePages([]);
     setInspectMeta(null);
     setOcrSessionId(null);
     setLocalSessionSnapshot(null);
@@ -207,8 +250,8 @@ export function UnifiedImportPage() {
       autoFigs?: Array<{ url: string; index: number }>;
       focusDeltaFromCount?: number;
     },
-  ) {
-    if (!text.trim()) return;
+  ): Promise<number> {
+    if (!text.trim()) return 0;
     const res = await previewMarkdown.mutateAsync({
       markdown: text,
       ocr_session_id: opts?.sessionId ?? ocrSessionId,
@@ -236,6 +279,7 @@ export function UnifiedImportPage() {
       }
       return Math.max(0, Math.min(cur, nextList.length - 1));
     });
+    return nextList.length;
   }
 
   async function handleDocxOrTexConvert(file: File, solFile: File | null, kind: "docx" | "tex") {
@@ -250,8 +294,18 @@ export function UnifiedImportPage() {
     setRawMarkdown(res.markdown);
     setRawTexSource(res.raw_source ?? null);
     setDocxAssets(res.assets ?? []);
-    await parseCombinedTextToQuestions(res.markdown, { sessionId: null });
-    setStatusNotice(`Đã nạp ${res.filename} sang Template từng câu ở cột giữa.`);
+    setSourcePages(res.source_pages ?? []);
+    setSolutionSourcePages(res.solution_source_pages ?? []);
+    if (!res.markdown.trim()) {
+      setQuestions([]);
+      setStatusNotice(null);
+      setErrorMsg(
+        `Không trích xuất được nội dung câu hỏi từ "${res.filename}". Hãy kiểm tra lại định dạng file Word hoặc chuyển sang PDF để quét OCR.`,
+      );
+      return;
+    }
+    const count = await parseCombinedTextToQuestions(res.markdown, { sessionId: null });
+    setStatusNotice(`Đã nạp ${res.filename} (${count} câu hỏi) sang Template từng câu ở cột giữa.`);
   }
 
   async function startOcrForFile(file: File) {
@@ -519,6 +573,47 @@ export function UnifiedImportPage() {
     setStatusNotice(`Đã gắn ảnh vào ${activeQuestionLabel}.`);
   }
 
+  const activeQuestionAnchor = useMemo(
+    () =>
+      activeQuestion
+        ? {
+            partLabel: activeQuestion.part_label,
+            questionNumber: activeQuestion.question_number,
+          }
+        : null,
+    [activeQuestion],
+  );
+
+  function handleJumpToQuestionAnchor(partLabel: string | null, questionNumber: number) {
+    let idx = -1;
+    if (partLabel) {
+      idx = questions.findIndex(
+        (q) => q.part_label === partLabel && q.question_number === questionNumber,
+      );
+    }
+    if (idx < 0) {
+      idx = questions.findIndex((q) => q.question_number === questionNumber);
+    }
+    if (idx >= 0) {
+      selectQuestionIdx(idx);
+    }
+  }
+
+  function handleAttachImageUrlToActive(url: string) {
+    const matched = docxAssets.find((a) => a.url === url);
+    if (matched) {
+      handleAttachAssetToActive(matched);
+      return;
+    }
+    applyBlockTransformToActive("stem", (blocks) =>
+      appendFigureBlock(blocks, {
+        url,
+        caption: "Hình từ tài liệu gốc",
+      }),
+    );
+    setStatusNotice(`Đã gắn hình vào ${activeQuestionLabel}.`);
+  }
+
   function handleMergeWithPrevious(idx: number) {
     if (idx <= 0 || idx >= questions.length) return;
     const merged = mergeDraftIntoPrevious(questions[idx - 1], questions[idx]);
@@ -587,7 +682,7 @@ export function UnifiedImportPage() {
           source_label: q.source_label ?? primaryFile?.name ?? null,
           match_status: q.match_status,
           warnings_json: q.warnings_json,
-          taxonomy_node_ids: [],
+          taxonomy_node_ids: targetFolderId ? [targetFolderId] : [],
           tag_names: [],
         })),
       });
@@ -616,6 +711,16 @@ export function UnifiedImportPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <QuickFolderSelector
+            label="Thư mục lưu:"
+            value={targetFolderId}
+            onChange={setTargetFolderId}
+            tree={folderTree}
+            emptyLabel="(Chưa phân thư mục)"
+            allowCreate
+            compact
+          />
+
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
             <input
               type="checkbox"
@@ -637,9 +742,15 @@ export function UnifiedImportPage() {
           )}
 
           {latexIssueCount > 0 && (
-            <span className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
-              ⚠ {latexIssueCount} câu lệch dấu $
-            </span>
+            <button
+              type="button"
+              onClick={() => handleJumpToNextIssue(true)}
+              title="Bấm để nhảy tới câu đang bị lệch dấu $ tiếp theo"
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 transition hover:bg-rose-100"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              {latexIssueCount} câu lệch dấu $ · Nhảy tới
+            </button>
           )}
 
           <button
@@ -658,12 +769,86 @@ export function UnifiedImportPage() {
         </div>
       </header>
 
+      {issueEntries.length > 0 && (
+        <div
+          data-testid="import-warning-jump-bar"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 font-semibold text-amber-900">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+              {latexIssueEntries.length > 0
+                ? `${latexIssueEntries.length} câu lệch dấu $ · `
+                : ""}
+              {issueEntries.length} câu có cảnh báo:
+            </span>
+            {issueEntries.map((entry) => {
+              const hasLatex = entry.issues.some((issue) => issue.kind === "latex");
+              const isCurrent = entry.idx === activeIdx;
+              const locations = entry.issues.map((issue) => issue.location).join(", ");
+              const tooltip = entry.issues
+                .map((issue) => `${issue.location}: ${issue.message}`)
+                .join("\n");
+              return (
+                <button
+                  key={entry.uid}
+                  type="button"
+                  onClick={() => selectQuestionIdx(entry.idx)}
+                  title={tooltip}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                    hasLatex
+                      ? "border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100"
+                      : "border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+                  } ${isCurrent ? "ring-2 ring-indigo-500 ring-offset-1" : ""} ${
+                    entry.selected ? "" : "opacity-60"
+                  }`}
+                >
+                  <span>{entry.label}</span>
+                  <span className="font-normal opacity-80">({locations})</span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => handleJumpToNextIssue(false)}
+            className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+          >
+            Tới câu lỗi tiếp theo →
+          </button>
+        </div>
+      )}
+
       {showSyntaxConfirm && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
-          <span>
-            Có <strong>{latexIssueCount} câu</strong> đang bị lệch hoặc thiếu dấu <code>$</code> /{" "}
-            <code>$$</code>. Bạn nên sửa ở cột giữa trước, hoặc vẫn lưu ở trạng thái nháp?
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              Có <strong>{latexIssueCount} câu</strong> đang bị lệch hoặc thiếu dấu <code>$</code>{" "}
+              / <code>$$</code>. Bấm vào câu bên dưới để nhảy tới sửa ở cột giữa, hoặc vẫn lưu ở
+              trạng thái nháp:
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {latexIssueEntries.map((entry) => {
+                const latexLocs = entry.issues
+                  .filter((issue) => issue.kind === "latex")
+                  .map((issue) => issue.location)
+                  .join(", ");
+                return (
+                  <button
+                    key={entry.uid}
+                    type="button"
+                    onClick={() => {
+                      selectQuestionIdx(entry.idx);
+                      setConfirmSyntaxWarning(false);
+                    }}
+                    className="rounded-md border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-100"
+                  >
+                    {entry.label} ({latexLocs})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -701,11 +886,19 @@ export function UnifiedImportPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs text-emerald-950">
           <div className="flex items-center gap-2 font-bold">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            Đã nhập thành công {commitResult.created_count} câu hỏi vào Kho đề!
+            <span>
+              Đã nhập thành công {commitResult.created_count} câu hỏi vào Kho đề
+              {targetFolderId
+                ? ` (Thư mục: ${
+                    flatFolders.find((f) => f.id === targetFolderId)?.path ?? "đã chọn"
+                  })`
+                : ""}
+              !
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              to="/questions"
+              to={targetFolderId ? `/questions?folder=${targetFolderId}` : "/questions"}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
             >
               <BookOpen className="h-3.5 w-3.5" />
@@ -725,6 +918,8 @@ export function UnifiedImportPage() {
                 setCommitResult(null);
                 setPrimaryFile(null);
                 setDetectedKind(null);
+                setSourcePages([]);
+                setSolutionSourcePages([]);
                 setQuestions([]);
                 setOcrSessionId(null);
                 setPageOcrTexts({});
@@ -755,6 +950,11 @@ export function UnifiedImportPage() {
             docxAssets={docxAssets}
             onAttachAssetToActive={handleAttachAssetToActive}
             rawTexSource={rawTexSource}
+            sourcePages={sourcePages}
+            solutionSourcePages={solutionSourcePages}
+            activeQuestionAnchor={activeQuestionAnchor}
+            onJumpToQuestionAnchor={handleJumpToQuestionAnchor}
+            onAttachImageUrlToActive={handleAttachImageUrlToActive}
             ocrHealth={ocrHealth}
             inspectMeta={inspectMeta}
             session={session}

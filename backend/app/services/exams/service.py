@@ -175,6 +175,36 @@ async def create_exam(
     await _verify_refs(db, payload.blueprint_id, payload.branding_profile_id)
     await _verify_question_ids(db, payload.sections)
 
+    sections_to_insert = list(payload.sections)
+    if not sections_to_insert and payload.blueprint_id is not None:
+        bp = await db.get(ExamBlueprint, payload.blueprint_id)
+        if bp and bp.sections_json:
+            roman = ["I", "II", "III", "IV", "V", "VI"]
+            for idx, sec in enumerate(bp.sections_json):
+                part = str(
+                    sec.get("part_label")
+                    or sec.get("part")
+                    or (roman[idx] if idx < len(roman) else str(idx + 1))
+                )
+                q_type = str(sec.get("question_type") or "mcq")
+                sec_title = str(sec.get("title") or _DEFAULT_PART_TITLES.get(part, f"Phần {part}"))
+                raw_pts = (
+                    sec.get("target_points")
+                    if sec.get("target_points") is not None
+                    else sec.get("total_points")
+                )
+                sections_to_insert.append(
+                    ExamSectionIn(
+                        order_index=int(sec.get("order_index", idx)),
+                        part_label=part,
+                        title=sec_title,
+                        instructions=sec.get("instructions"),
+                        question_type=q_type,  # type: ignore[arg-type]
+                        target_points=float(raw_pts) if raw_pts is not None else None,
+                        items=[],
+                    )
+                )
+
     exam = Exam(
         id=uuid.uuid4(),
         title=payload.title,
@@ -192,8 +222,8 @@ async def create_exam(
     )
     db.add(exam)
     await db.flush()
-    if payload.sections:
-        await _insert_sections_and_items(db, exam.id, payload.sections)
+    if sections_to_insert:
+        await _insert_sections_and_items(db, exam.id, sections_to_insert)
     await db.commit()
     await db.refresh(exam)
     return (await hydrate_exams(db, [exam]))[0]

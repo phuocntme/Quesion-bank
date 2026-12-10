@@ -60,17 +60,26 @@ export function ExamSectionItemRow({
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex items-center gap-1">
-            <span className="text-slate-600">Điểm:</span>
+            <span className="font-medium text-slate-700">Điểm:</span>
             <input
               type="number"
               step="0.05"
               min={0}
+              aria-label={`Điểm câu ${index + 1}`}
               value={item.points_override ?? ""}
-              onChange={(e) =>
-                onChange({ points_override: e.target.value ? Number(e.target.value) : null })
-              }
-              placeholder="Mặc định"
-              className="w-16 rounded border border-slate-300 bg-white px-1.5 py-0.5"
+              onChange={(e) => {
+                const raw = e.target.value;
+                onChange({
+                  points_override:
+                    raw === "" ? null : Number.isFinite(Number(raw)) ? Number(raw) : null,
+                });
+              }}
+              placeholder="Nhập điểm"
+              className={`w-20 rounded border px-1.5 py-0.5 font-semibold ${
+                item.points_override == null
+                  ? "border-amber-300 bg-amber-50/60 text-amber-900 placeholder:font-normal placeholder:text-amber-600"
+                  : "border-emerald-300 bg-white text-slate-900"
+              }`}
             />
           </label>
 

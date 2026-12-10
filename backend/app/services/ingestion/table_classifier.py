@@ -16,17 +16,21 @@ _MIDPOINT_HEADER_RE = re.compile(
 )
 _SUMMARY_HEADER_RE = re.compile(r"^(?:tổng|cộng|cỡ\s*mẫu|n\s*=.*)?$", re.IGNORECASE)
 _MCQ_LETTER_RE = re.compile(r"^[A-D]$", re.IGNORECASE)
+_MCQ_OPT_CELL_RE = re.compile(r"^\s*([A-D])[\.\)]\s*(.*)$", re.DOTALL)
 _TF_STMT_COL_RE = re.compile(r"^(?:ý\s*)?([a-d])\)?$", re.IGNORECASE)
+_TF_KEY_CELL_RE = re.compile(r"^\s*\(?([a-d])\)?\.?\s*$", re.IGNORECASE)
 _NUM_RE = re.compile(r"^-?\d+(?:[.,]\d+)?$")
 
 
 @dataclass(slots=True)
 class ClassifiedTable:
     # exam_header | answer_key_mcq | answer_key_tf | answer_key_short
-    # | grouped_stats_table | generic_table
+    # | tf_statements_table | mcq_options_table | grouped_stats_table | generic_table
     kind: str
     exam_index: int | None = None
     answers: dict[int, Any] = field(default_factory=dict)
+    statements: list[dict[str, Any]] = field(default_factory=list)
+    mcq_options: list[dict[str, Any]] = field(default_factory=list)
     block: dict[str, Any] | None = None
 
 
@@ -350,6 +354,152 @@ def _try_vertical_grouped_stats(grid: list[list[str]]) -> ClassifiedTable | None
     return ClassifiedTable(kind="grouped_stats_table", block=block)
 
 
+def _try_tf_statements_table(table: TableNode) -> ClassifiedTable | None:
+    """Detect True/False statement layout tables: '(a) | Mệnh đề | Đúng | Sai'."""
+    if not table.rows:
+        return None
+
+    col_counts = {len(r) for r in table.rows if any(c.text.strip() or c.image_sha256s for c in r)}
+    if not col_counts or max(col_counts) not in (3, 4) or min(col_counts) < 3:
+        return None
+
+    first_row_plain = [c.plain_text.strip().lower() for c in table.rows[0]]
+    has_header = any("mệnh đề" in cell or "khẳng định" in cell for cell in first_row_plain) and any(
+        "đúng" in cell or "sai" in cell for cell in first_row_plain
+    )
+    data_rows = table.rows[1:] if has_header else table.rows
+    if not data_rows:
+        return None
+
+    statements: list[dict[str, Any]] = []
+    for row in data_rows:
+        if all(not c.text.strip() and not c.image_sha256s for c in row):
+            continue
+        if len(row) < 3:
+            return None
+        m_key = _TF_KEY_CELL_RE.match(row[0].plain_text.strip())
+        if not m_key:
+            return None
+        stmt_key = m_key.group(1).lower()
+
+        stmt_cell = row[1]
+        blocks: list[dict[str, Any]] = []
+        if stmt_cell.text.strip():
+            blocks.append({"type": "rich_text", "text": stmt_cell.text.strip()})
+        for sha in stmt_cell.image_sha256s:
+            blocks.append(
+                {
+                    "type": "figure_ref",
+                    "asset_id": None,
+                    "asset_sha256": sha,
+                    "placement": "center",
+                    "width_cm": None,
+                    "width_ratio": None,
+                    "caption": "",
+                }
+            )
+        if not blocks:
+            return None
+
+        # Validate trailing columns are answer check columns (empty or Đúng/Sai/x/✓)
+        is_true: bool | None = None
+        c2 = row[2].plain_text.strip().lower()
+        c3 = row[3].plain_text.strip().lower() if len(row) > 3 else ""
+        allowed_mark = {"", "x", "✓", "✔", "đ", "s", "đúng", "sai", "true", "false"}
+        if c2 not in allowed_mark or c3 not in allowed_mark:
+            if not has_header:
+                return None
+        if len(row) == 4:
+            if c2 in ("x", "✓", "✔", "đ", "đúng") and c3 == "":
+                is_true = True
+            elif c3 in ("x", "✓", "✔", "s", "sai") and c2 == "":
+                is_true = False
+        else:
+            is_true = _parse_tf_value(c2)
+
+        statements.append(
+            {
+                "key": stmt_key,
+                "blocks": blocks,
+                "is_true": is_true,
+                "lock_position": False,
+                "explanation_blocks": [],
+            }
+        )
+
+    if not statements:
+        return None
+    return ClassifiedTable(kind="tf_statements_table", statements=statements)
+
+
+def _try_mcq_options_table(table: TableNode) -> ClassifiedTable | None:
+    """Detect borderless 1x4 or 2x2 layout tables containing MCQ options A./B./C./D."""
+    if not table.rows or len(table.rows) > 4:
+        return None
+    if max((len(r) for r in table.rows), default=0) > 4:
+        return None
+
+    non_empty = [
+        cell for row in table.rows for cell in row if cell.plain_text.strip() or cell.image_sha256s
+    ]
+    if len(non_empty) < 2 or len(non_empty) > 4:
+        return None
+
+    options: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+    for cell in non_empty:
+        plain = cell.plain_text.strip()
+        m_cell = _MCQ_OPT_CELL_RE.match(plain)
+        if not m_cell:
+            return None
+        opt_key = m_cell.group(1)
+        if opt_key in seen_keys:
+            return None
+        seen_keys.add(opt_key)
+
+        body_text = re.sub(r"^\s*[A-D][\.\)]\s*", "", cell.text.strip(), count=1).strip()
+        blocks: list[dict[str, Any]] = []
+        if body_text:
+            blocks.append({"type": "rich_text", "text": body_text})
+        for sha in cell.image_sha256s:
+            blocks.append(
+                {
+                    "type": "figure_ref",
+                    "asset_id": None,
+                    "asset_sha256": sha,
+                    "placement": "center",
+                    "width_cm": None,
+                    "width_ratio": None,
+                    "caption": "",
+                }
+            )
+
+        is_correct = False
+        for para in cell.paragraphs:
+            for ht in para.highlighted_texts:
+                if re.match(rf"^{opt_key}[\.\)]?$", ht.strip()):
+                    is_correct = True
+                    break
+            if is_correct:
+                break
+
+        options.append(
+            {
+                "key": opt_key,
+                "blocks": blocks,
+                "is_correct": is_correct,
+                "lock_position": False,
+            }
+        )
+
+    if sum(1 for o in options if o["is_correct"]) != 1:
+        for o in options:
+            o["is_correct"] = False
+
+    options.sort(key=lambda o: o["key"])
+    return ClassifiedTable(kind="mcq_options_table", mcq_options=options)
+
+
 def classify_table(table: TableNode) -> ClassifiedTable:
     """Classify a parsed DOCX TableNode into structured semantics."""
     grid = [[cell.text.strip() for cell in row] for row in table.rows]
@@ -363,6 +513,14 @@ def classify_table(table: TableNode) -> ClassifiedTable:
     ak = _try_answer_key(grid)
     if ak is not None:
         return ak
+
+    tf_tbl = _try_tf_statements_table(table)
+    if tf_tbl is not None:
+        return tf_tbl
+
+    mcq_tbl = _try_mcq_options_table(table)
+    if mcq_tbl is not None:
+        return mcq_tbl
 
     gs_h = _try_horizontal_grouped_stats(grid)
     if gs_h is not None:

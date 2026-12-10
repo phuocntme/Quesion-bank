@@ -193,13 +193,18 @@ async def _build_export_exam(
                     code=q.code,
                 )
             )
+        effective_target_pts = sec.target_points
+        if effective_target_pts is None:
+            q_pts = [q.points for q in export_questions if q.points is not None]
+            if q_pts:
+                effective_target_pts = round(sum(q_pts), 2)
         export_sections.append(
             ExportSection(
                 part_label=sec.part_label,
                 title=sec.title,
                 question_type=sec.question_type,
                 instructions=sec.instructions,
-                target_points=sec.target_points,
+                target_points=effective_target_pts,
                 questions=export_questions,
             )
         )

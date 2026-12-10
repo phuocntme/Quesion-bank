@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   CornerUpLeft,
@@ -23,6 +24,8 @@ import {
   appendFigureBlock,
   type DraftQuestionItem,
   ensurePayloadForType,
+  formatQuestionShortLabel,
+  getDraftQuestionIssues,
   getDraftReadiness,
   getOptionOrStmtCombinedText,
   setOptionOrStmtText,
@@ -55,7 +58,27 @@ export function QuestionTemplateEditorColumn({
   onAbsorbIntoPreviousEssay,
 }: QuestionTemplateEditorColumnProps) {
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const [onlyWarnings, setOnlyWarnings] = useState(false);
   const item = questions[activeIdx] ?? null;
+
+  const issuesByIdx = useMemo(
+    () => questions.map((q) => getDraftQuestionIssues(q)),
+    [questions],
+  );
+  const warningCount = useMemo(
+    () => issuesByIdx.filter((issues) => issues.length > 0).length,
+    [issuesByIdx],
+  );
+  const effectiveOnlyWarnings = onlyWarnings && warningCount > 0;
+  const visibleEntries = useMemo(
+    () =>
+      questions
+        .map((q, idx) => ({ q, idx, issues: issuesByIdx[idx] ?? [] }))
+        .filter((entry) => !effectiveOnlyWarnings || entry.issues.length > 0),
+    [questions, issuesByIdx, effectiveOnlyWarnings],
+  );
+  const activeIssues = issuesByIdx[activeIdx] ?? [];
+  const activeHasLatexIssue = activeIssues.some((issue) => issue.kind === "latex");
 
   async function handleColumnPaste(e: React.ClipboardEvent<HTMLElement>) {
     if (!item) return;
@@ -146,64 +169,104 @@ export function QuestionTemplateEditorColumn({
 
       {/* Question Pill Strip */}
       {questions.length > 0 && (
-        <div className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
-          <button
-            type="button"
-            disabled={activeIdx <= 0}
-            onClick={() => onSelectIdx(Math.max(0, activeIdx - 1))}
-            className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-            title="Câu trước"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </button>
+        <div className="space-y-1.5 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
+          {warningCount > 0 && (
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextFilter = !effectiveOnlyWarnings;
+                  setOnlyWarnings(nextFilter);
+                  if (nextFilter && (issuesByIdx[activeIdx]?.length ?? 0) === 0) {
+                    const firstFlaggedIdx = issuesByIdx.findIndex((issues) => issues.length > 0);
+                    if (firstFlaggedIdx >= 0) onSelectIdx(firstFlaggedIdx);
+                  }
+                }}
+                aria-pressed={effectiveOnlyWarnings}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold transition ${
+                  effectiveOnlyWarnings
+                    ? "border-amber-400 bg-amber-100 text-amber-950"
+                    : "border-amber-200 bg-white text-amber-800 hover:bg-amber-50"
+                }`}
+              >
+                <AlertTriangle className="h-3 w-3 text-amber-600" />
+                Chỉ hiện câu có cảnh báo ({warningCount})
+              </button>
+              {effectiveOnlyWarnings && (
+                <span className="text-slate-500">
+                  Đang lọc {visibleEntries.length}/{questions.length} câu
+                </span>
+              )}
+            </div>
+          )}
 
-          <div className="flex flex-1 flex-wrap items-center gap-1">
-            {questions.map((q, idx) => {
-              const ready = getDraftReadiness(q).ok;
-              const isActive = idx === activeIdx;
-              const isEssay = q.question_type === "essay";
-              const subCount = isEssay
-                ? (((q.payload_json as unknown as EssayPayload).sub_questions as
-                    | EssaySubQuestion[]
-                    | undefined)?.length ?? 0)
-                : 0;
-              return (
-                <button
-                  key={q.uid}
-                  type="button"
-                  onClick={() => onSelectIdx(idx)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                    isActive
-                      ? isEssay
-                        ? "bg-blue-700 text-white shadow-2xs"
-                        : "bg-indigo-600 text-white shadow-2xs"
-                      : q.selected
-                        ? "border border-slate-200 bg-white text-slate-700 hover:border-indigo-300"
-                        : "border border-slate-200 bg-slate-100 text-slate-400 line-through"
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isActive ? "bg-white" : ready ? "bg-emerald-500" : "bg-amber-400"
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={activeIdx <= 0}
+              onClick={() => onSelectIdx(Math.max(0, activeIdx - 1))}
+              className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+              title="Câu trước"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+
+            <div className="flex flex-1 flex-wrap items-center gap-1">
+              {visibleEntries.map(({ q, idx, issues }) => {
+                const ready = getDraftReadiness(q).ok;
+                const hasLatexIssue = issues.some((issue) => issue.kind === "latex");
+                const isActive = idx === activeIdx;
+                const isEssay = q.question_type === "essay";
+                const tooltip =
+                  issues.length > 0
+                    ? issues.map((issue) => `${issue.location}: ${issue.message}`).join("\n")
+                    : "Hợp lệ";
+                return (
+                  <button
+                    key={q.uid}
+                    type="button"
+                    onClick={() => onSelectIdx(idx)}
+                    title={tooltip}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      isActive
+                        ? isEssay
+                          ? "bg-blue-700 text-white shadow-2xs"
+                          : "bg-indigo-600 text-white shadow-2xs"
+                        : q.selected
+                          ? hasLatexIssue
+                            ? "border border-rose-300 bg-rose-50/70 text-rose-900 hover:border-rose-400"
+                            : "border border-slate-200 bg-white text-slate-700 hover:border-indigo-300"
+                          : "border border-slate-200 bg-slate-100 text-slate-400 line-through"
                     }`}
-                  />
-                  {isEssay
-                    ? `Bài ${q.question_number}${subCount > 0 ? ` (${subCount} ý)` : ""}`
-                    : `P${q.part_label}·C${q.question_number}`}
-                </button>
-              );
-            })}
-          </div>
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isActive
+                          ? "bg-white"
+                          : hasLatexIssue
+                            ? "bg-rose-500"
+                            : ready
+                              ? "bg-emerald-500"
+                              : "bg-amber-400"
+                      }`}
+                    />
+                    {formatQuestionShortLabel(q)}
+                    {hasLatexIssue && <span aria-hidden="true">⚠</span>}
+                  </button>
+                );
+              })}
+            </div>
 
-          <button
-            type="button"
-            disabled={activeIdx >= questions.length - 1}
-            onClick={() => onSelectIdx(Math.min(questions.length - 1, activeIdx + 1))}
-            className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-            title="Câu sau"
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
+            <button
+              type="button"
+              disabled={activeIdx >= questions.length - 1}
+              onClick={() => onSelectIdx(Math.min(questions.length - 1, activeIdx + 1))}
+              className="rounded border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+              title="Câu sau"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -345,6 +408,33 @@ export function QuestionTemplateEditorColumn({
                 </button>
               </div>
             </div>
+
+            {activeIssues.length > 0 && (
+              <div
+                data-testid="active-question-issues"
+                className={`rounded-xl border px-3 py-2.5 text-xs ${
+                  activeHasLatexIssue
+                    ? "border-rose-200 bg-rose-50/90 text-rose-900"
+                    : "border-amber-200 bg-amber-50/90 text-amber-900"
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle
+                    className={`h-3.5 w-3.5 ${
+                      activeHasLatexIssue ? "text-rose-600" : "text-amber-600"
+                    }`}
+                  />
+                  <span>Cần kiểm tra ở {formatQuestionShortLabel(item)}:</span>
+                </div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {activeIssues.map((issue, idx) => (
+                    <li key={`${issue.kind}-${issue.location}-${idx}`}>
+                      <strong>{issue.location}:</strong> {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Dedicated Multi-Part Essay Template vs Standard Objective Question Template */}
             {item.question_type === "essay" ? (

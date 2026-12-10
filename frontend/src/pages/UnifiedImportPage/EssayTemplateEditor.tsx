@@ -13,7 +13,6 @@ import { BlockFramesEditor } from "./BlockFramesEditor";
 import {
   createEmptyEssaySubQuestion,
   type DraftQuestionItem,
-  getEssayTotalPoints,
   moveBlockInList,
 } from "./draftHelpers";
 
@@ -37,7 +36,6 @@ export function EssayTemplateEditor({
     ((item.payload_json as unknown as EssayPayload).sub_questions as
       | EssaySubQuestion[]
       | undefined) ?? [];
-  const totalPts = getEssayTotalPoints(item);
 
   function updateSubs(nextSubs: EssaySubQuestion[]) {
     onChange({
@@ -51,7 +49,7 @@ export function EssayTemplateEditor({
 
   function addSubQuestion() {
     const nextKey = String.fromCharCode(97 + subQuestions.length);
-    const nextSubs = [...subQuestions, createEmptyEssaySubQuestion(nextKey, 1)];
+    const nextSubs = [...subQuestions, createEmptyEssaySubQuestion(nextKey, null)];
     updateSubs(nextSubs);
     onSelectSubIdx(nextSubs.length - 1);
   }
@@ -96,11 +94,9 @@ export function EssayTemplateEditor({
             <span className="text-xs font-bold text-slate-900">
               Các ý liên hoàn ({subQuestions.length} ý)
             </span>
-            {totalPts !== null && (
-              <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
-                Tổng: {String(totalPts).replace(".", ",")} điểm
-              </span>
-            )}
+            <span className="text-[11px] text-slate-500">
+              Điểm từng câu sẽ được tự nhập khi tạo đề thi
+            </span>
           </div>
 
           <button
@@ -148,29 +144,6 @@ export function EssayTemplateEditor({
                         }
                         className="w-10 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center font-bold text-blue-800"
                       />
-
-                      <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
-                        Điểm:
-                        <input
-                          type="number"
-                          step="0.25"
-                          min="0"
-                          aria-label={`Điểm ý ${sub.key}`}
-                          value={sub.points ?? ""}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            const val = raw === "" ? null : Number.parseFloat(raw);
-                            updateSubs(
-                              subQuestions.map((sq, i) =>
-                                i === sIdx
-                                  ? { ...sq, points: val !== null && Number.isFinite(val) ? val : null }
-                                  : sq,
-                              ),
-                            );
-                          }}
-                          className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs font-semibold"
-                        />
-                      </label>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1">

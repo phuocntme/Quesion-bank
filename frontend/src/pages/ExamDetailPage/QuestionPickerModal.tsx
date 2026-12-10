@@ -9,7 +9,7 @@ interface QuestionPickerModalProps {
   partLabel: string;
   initialQuestionType: string;
   activeQuestionIds: Set<string>;
-  flatTax: Array<{ id: string; label: string }>;
+  flatTax: Array<{ id: string; label: string; total_question_count?: number }>;
   onAddQuestion: (q: Question) => void;
   onClose: () => void;
 }
@@ -38,7 +38,8 @@ export function QuestionPickerModal({
     q: debouncedPickerSearch || undefined,
     question_type: pickerType || undefined,
     cognitive_level: pickerLevel || undefined,
-    taxonomy_node_id: pickerTaxId || undefined,
+    taxonomy_node_id: pickerTaxId && pickerTaxId !== "__unassigned__" ? pickerTaxId : undefined,
+    unassigned: pickerTaxId === "__unassigned__" ? true : undefined,
     page: pickerPage,
     page_size: 10,
   });
@@ -117,10 +118,12 @@ export function QuestionPickerModal({
             }}
             className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
           >
-            <option value="">Tất cả chuyên đề</option>
+            <option value="">Tất cả thư mục</option>
+            <option value="__unassigned__">Chưa phân thư mục</option>
             {flatTax.map((n) => (
               <option key={n.id} value={n.id}>
                 {n.label}
+                {n.total_question_count !== undefined ? ` (${n.total_question_count})` : ""}
               </option>
             ))}
           </select>

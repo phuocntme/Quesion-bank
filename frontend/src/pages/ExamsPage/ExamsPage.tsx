@@ -70,9 +70,10 @@ export function ExamsPage() {
     setSchoolYear("2025-2026");
     setSubjectLabel("Toán");
     setGradeLabel("Lớp 12");
-    setDurationMinutes("90");
-    setTotalPoints("10");
-    setBlueprintId(blueprints[0]?.id ?? "");
+    const defaultBp = blueprints[0];
+    setDurationMinutes(String(defaultBp?.duration_minutes ?? 90));
+    setTotalPoints(String(defaultBp?.total_points ?? 10));
+    setBlueprintId(defaultBp?.id ?? "");
     setBrandingId(brandings.find((b) => b.is_default)?.id ?? brandings[0]?.id ?? "");
     setShowCreate(true);
   }
@@ -187,76 +188,99 @@ export function ExamsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {filteredExams.map((exam) => (
-            <div
-              key={exam.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
-            >
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-blue-600" />
-                    <Link
-                      to={`/exams/${exam.id}`}
-                      className="text-base font-bold text-slate-900 hover:text-blue-700"
-                    >
-                      {exam.title}
-                    </Link>
+          {filteredExams.map((exam) => {
+            const qCount = (exam.sections ?? []).reduce(
+              (sum, sec) => sum + (sec.items?.length ?? 0),
+              0,
+            );
+            return (
+              <div
+                key={exam.id}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+              >
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-blue-600" />
+                      <Link
+                        to={`/exams/${exam.id}`}
+                        className="text-base font-bold text-slate-900 hover:text-blue-700"
+                      >
+                        {exam.title}
+                      </Link>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`rounded px-2 py-0.5 text-xs font-medium ${
+                          qCount > 0
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {qCount > 0 ? `${qCount} câu` : "⚠ Chưa có câu hỏi"}
+                      </span>
+                      <span className="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                        {EXAM_STATUS_LABELS[exam.status] ?? exam.status}
+                      </span>
+                    </div>
                   </div>
-                  <span className="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                    {EXAM_STATUS_LABELS[exam.status] ?? exam.status}
-                  </span>
+
+                  <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+                    {exam.code && (
+                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono font-semibold text-slate-800">
+                        {exam.code}
+                      </span>
+                    )}
+                    <span>{exam.subject_label || "Toán"}</span>
+                    {exam.grade_label && <span>• {exam.grade_label}</span>}
+                    {exam.school_year && <span>• Năm học {exam.school_year}</span>}
+                    <span>• {exam.duration_minutes} phút</span>
+                    <span>• {String(exam.total_points).replace(".", ",")} điểm</span>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2 text-xs text-slate-600">
-                  {exam.code && (
-                    <span className="rounded bg-slate-100 px-2 py-0.5 font-mono font-semibold text-slate-800">
-                      {exam.code}
-                    </span>
-                  )}
-                  <span>{exam.subject_label || "Toán"}</span>
-                  {exam.grade_label && <span>• {exam.grade_label}</span>}
-                  {exam.school_year && <span>• Năm học {exam.school_year}</span>}
-                  <span>• {exam.duration_minutes} phút</span>
-                  <span>• {String(exam.total_points).replace(".", ",")} điểm</span>
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+                  <Link
+                    to={`/exams/${exam.id}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Edit2 className="h-3.5 w-3.5" />
+                    Chi tiết / Cấu trúc
+                  </Link>
+                  <Link
+                    to={`/exams/${exam.id}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    Trộn mã đề
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={qCount === 0}
+                    title={
+                      qCount === 0
+                        ? "Đề thi chưa có câu hỏi — hãy mở Chi tiết để thêm câu hỏi trước khi xuất"
+                        : "Xuất đề thi"
+                    }
+                    onClick={() => setExportTarget(exam)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <FileDown className="h-3.5 w-3.5" />
+                    Xuất đề
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(exam)}
+                    disabled={deleteExam.isPending}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:bg-red-50 hover:text-red-700"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Xóa
+                  </button>
                 </div>
               </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
-                <Link
-                  to={`/exams/${exam.id}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  <Edit2 className="h-3.5 w-3.5" />
-                  Chi tiết / Cấu trúc
-                </Link>
-                <Link
-                  to={`/exams/${exam.id}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                >
-                  <Shuffle className="h-3.5 w-3.5" />
-                  Trộn mã đề
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setExportTarget(exam)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
-                >
-                  <FileDown className="h-3.5 w-3.5" />
-                  Xuất đề
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(exam)}
-                  disabled={deleteExam.isPending}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:bg-red-50 hover:text-red-700"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Xóa
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -369,7 +393,15 @@ export function ExamsPage() {
                 </label>
                 <select
                   value={blueprintId}
-                  onChange={(e) => setBlueprintId(e.target.value)}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setBlueprintId(nextId);
+                    const bp = blueprints.find((b) => b.id === nextId);
+                    if (bp) {
+                      setDurationMinutes(String(bp.duration_minutes));
+                      setTotalPoints(String(bp.total_points));
+                    }
+                  }}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
                   <option value="">Không gắn blueprint</option>
@@ -398,6 +430,10 @@ export function ExamsPage() {
                   ))}
                 </select>
               </div>
+            </div>
+
+            <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+              <strong>Lưu ý:</strong> Tạo thủ công sẽ tạo khung đề trống (theo các phần của Khung đề đã chọn) để bạn tự chọn từng câu. Nếu muốn hệ thống <strong>tự động bốc câu hỏi từ kho</strong>, hãy dùng nút <strong>Sinh đề theo ma trận</strong>.
             </div>
 
             <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">

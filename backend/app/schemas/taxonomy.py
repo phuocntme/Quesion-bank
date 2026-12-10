@@ -36,7 +36,15 @@ class TaxonomyNodeOut(BaseModel):
     sort_order: int
     created_at: datetime
     updated_at: datetime
+    direct_question_count: int = 0
+    total_question_count: int = 0
     children: list[TaxonomyNodeOut] = Field(default_factory=list)
+
+
+class TaxonomyStatsOut(BaseModel):
+    total_questions: int
+    unassigned_questions: int
+    archived_questions: int
 
 
 class TagCreate(BaseModel):

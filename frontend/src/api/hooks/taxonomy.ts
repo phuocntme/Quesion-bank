@@ -6,12 +6,20 @@ import type {
   ExamBlueprintUpdate,
   Tag,
   TaxonomyNode,
+  TaxonomyStats,
 } from "../types";
 
 export function useTaxonomyTree() {
   return useQuery({
     queryKey: ["taxonomy-tree"],
     queryFn: () => apiFetch<TaxonomyNode[]>("/api/taxonomy/tree"),
+  });
+}
+
+export function useTaxonomyStats() {
+  return useQuery({
+    queryKey: ["taxonomy-stats"],
+    queryFn: () => apiFetch<TaxonomyStats>("/api/taxonomy/stats"),
   });
 }
 
@@ -29,7 +37,10 @@ export function useCreateTaxonomy() {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["taxonomy-tree"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["taxonomy-tree"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-stats"] });
+    },
   });
 }
 
@@ -52,7 +63,10 @@ export function useUpdateTaxonomy() {
         method: "PATCH",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["taxonomy-tree"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["taxonomy-tree"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-stats"] });
+    },
   });
 }
 
@@ -61,7 +75,11 @@ export function useDeleteTaxonomy() {
   return useMutation({
     mutationFn: ({ id, cascade = false }: { id: string; cascade?: boolean }) =>
       apiFetch<void>(`/api/taxonomy/${id}?cascade=${cascade}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["taxonomy-tree"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["taxonomy-tree"] });
+      qc.invalidateQueries({ queryKey: ["taxonomy-stats"] });
+      qc.invalidateQueries({ queryKey: ["questions"] });
+    },
   });
 }
 

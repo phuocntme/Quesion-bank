@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Copy, Plus, Save, Sigma, Sparkles, Trash2, Wand2, X } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import {
   uploadAssetFile,
@@ -63,6 +63,8 @@ export function QuestionEditorPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const initialFolderId = searchParams.get("folder");
   const initialStemFromStudio = useMemo(() => {
     const state = location.state as { initialStemText?: unknown } | null;
     return typeof state?.initialStemText === "string" ? state.initialStemText : "";
@@ -133,7 +135,7 @@ export function QuestionEditorPage() {
       setSourceLabel("");
       setShuffleLocked(false);
       setDefaultPoints("");
-      setTaxIds([]);
+      setTaxIds(initialFolderId ? [initialFolderId] : []);
       setTagIds([]);
       setStemBlocks([{ type: "rich_text", text: initialStemFromStudio }]);
       setSolutionBlocks([{ type: "rich_text", text: "" }]);
@@ -177,7 +179,7 @@ export function QuestionEditorPage() {
     } else if (existing.question_type === "essay" && Array.isArray(p.sub_questions)) {
       setEssaySubs(p.sub_questions as EssaySubQuestion[]);
     }
-  }, [id, existing, initialStemFromStudio]);
+  }, [id, existing, initialStemFromStudio, initialFolderId]);
 
   const currentPayload = useMemo<Record<string, unknown>>(() => {
     if (questionType === "mcq") return { options: mcqOptions };
@@ -764,15 +766,15 @@ export function QuestionEditorPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Phân loại chuyên đề</label>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Thư mục / Chuyên đề</label>
               {flatTax.length === 0 ? (
                 <div className="flex h-24 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 text-center text-xs text-slate-500">
-                  <span>Chưa có chuyên đề nào.</span>
+                  <span>Chưa có thư mục nào.</span>
                   <Link
                     to="/taxonomy"
                     className="mt-1 font-semibold text-indigo-600 hover:underline"
                   >
-                    Tạo ở Cây phân loại →
+                    Tạo ở Quản lý thư mục →
                   </Link>
                 </div>
               ) : (
@@ -784,7 +786,7 @@ export function QuestionEditorPage() {
                 >
                   {flatTax.map((n) => (
                     <option key={n.id} value={n.id}>
-                      {n.label}
+                      {n.label} ({n.total_question_count})
                     </option>
                   ))}
                 </select>

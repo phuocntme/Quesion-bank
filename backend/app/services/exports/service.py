@@ -18,7 +18,7 @@ from app.core.exceptions import BadRequestError, NotFoundError
 from app.core.storage import StorageBackend
 from app.core.toolchain import ToolchainRunner
 from app.models.collection import ExamCollection
-from app.models.exam import Exam
+from app.models.exam import Exam, ExamItem
 from app.models.exam_variant import ExamVariant
 from app.models.export_job import ExportJob
 from app.models.job_record import JobRecord
@@ -55,16 +55,48 @@ async def start_export(
         target = await db.get(Exam, payload.target_id)
         if target is None:
             raise NotFoundError("Không tìm thấy đề thi để xuất.")
+        has_item = (
+            await db.execute(
+                select(ExamItem.id).where(ExamItem.exam_id == payload.target_id).limit(1)
+            )
+        ).first()
+        if has_item is None:
+            raise BadRequestError(
+                "Đề thi chưa có câu hỏi nào để xuất. "
+                "Hãy thêm câu hỏi và bấm 'Lưu cấu trúc' trước khi xuất tệp."
+            )
     elif payload.target_type == "variant":
         target = await db.get(ExamVariant, payload.target_id)
         if target is None:
             raise NotFoundError("Không tìm thấy mã đề để xuất.")
+        perm_items = sum(
+            len(sec.get("items") or [])
+            for sec in ((target.permutation_json or {}).get("sections") or [])
+        )
+        has_item = (
+            await db.execute(select(ExamItem.id).where(ExamItem.exam_id == target.exam_id).limit(1))
+        ).first()
+        if has_item is None or perm_items == 0:
+            raise BadRequestError(
+                "Mã đề này chưa có câu hỏi nào. "
+                "Hãy thêm câu hỏi vào đề gốc, lưu cấu trúc và trộn lại mã đề trước khi xuất."
+            )
     elif payload.target_type == "exam_variants_bundle":
         if payload.format != "bundle_zip":
             raise BadRequestError("Xuất gộp nhiều mã đề yêu cầu định dạng 'bundle_zip'.")
         target = await db.get(Exam, payload.target_id)
         if target is None:
             raise NotFoundError("Không tìm thấy đề thi để xuất gộp mã đề.")
+        has_item = (
+            await db.execute(
+                select(ExamItem.id).where(ExamItem.exam_id == payload.target_id).limit(1)
+            )
+        ).first()
+        if has_item is None:
+            raise BadRequestError(
+                "Đề thi chưa có câu hỏi nào để xuất. "
+                "Hãy thêm câu hỏi và bấm 'Lưu cấu trúc' trước khi xuất tệp."
+            )
         v_res = await db.execute(
             select(ExamVariant.id).where(ExamVariant.exam_id == payload.target_id).limit(1)
         )

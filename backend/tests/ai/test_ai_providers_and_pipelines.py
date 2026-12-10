@@ -87,13 +87,14 @@ class _FakeLLM:
                 "solution_blocks": [{"type": "rich_text", "text": "Đáp số $18$."}],
             }
         if "Phân loại câu hỏi" in user_prompt:
-            # Extract first UUID seen in tax catalog
+            # Extract UUID matching temp test node "Oxyz AI Test" first
             import re
 
-            m = re.search(
-                r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", user_prompt
+            uuid_pat = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+            m = re.search(rf'"id":\s*"({uuid_pat})"[^}}]*Oxyz AI Test', user_prompt) or re.search(
+                uuid_pat, user_prompt
             )
-            tids = [m.group(0)] if m else []
+            tids = [m.group(1) if m and m.lastindex else m.group(0)] if m else []
             return {
                 "taxonomy_node_ids": tids,
                 "cognitive_level": "vd",

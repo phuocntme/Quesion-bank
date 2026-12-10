@@ -17,7 +17,7 @@ export const COGNITIVE_LEVEL_LABELS: Record<CognitiveLevel, string> = {
 export const QUESTION_STATUS_LABELS: Record<QuestionStatus, string> = {
   draft: "Bản nháp",
   reviewed: "Đã rà soát",
-  approved: "Đã duyệt",
+  approved: "Đã xuất bản",
   archived: "Lưu trữ",
 };
 
@@ -117,17 +117,34 @@ export const ASSET_KIND_LABELS: Record<string, string> = {
 
 export interface FlatTaxonomyOption {
   id: string;
+  name: string;
   label: string;
+  path: string;
   depth: number;
+  direct_question_count: number;
+  total_question_count: number;
 }
 
-export function flattenTaxonomyTree(nodes: TaxonomyNode[], depth = 0): FlatTaxonomyOption[] {
+export function flattenTaxonomyTree(
+  nodes: TaxonomyNode[],
+  depth = 0,
+  parentPath = "",
+): FlatTaxonomyOption[] {
   const out: FlatTaxonomyOption[] = [];
   for (const node of nodes) {
     const prefix = depth > 0 ? `${"— ".repeat(depth)}` : "";
-    out.push({ id: node.id, label: `${prefix}${node.name}`, depth });
+    const currentPath = parentPath ? `${parentPath} / ${node.name}` : node.name;
+    out.push({
+      id: node.id,
+      name: node.name,
+      label: `${prefix}${node.name}`,
+      path: currentPath,
+      depth,
+      direct_question_count: node.direct_question_count ?? 0,
+      total_question_count: node.total_question_count ?? 0,
+    });
     if (node.children?.length) {
-      out.push(...flattenTaxonomyTree(node.children, depth + 1));
+      out.push(...flattenTaxonomyTree(node.children, depth + 1, currentPath));
     }
   }
   return out;

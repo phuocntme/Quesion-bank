@@ -6,6 +6,7 @@ import {
   mergeDraftIntoPrevious,
   moveBlockInList,
   stitchPageTexts,
+  toDraftQuestionItem,
 } from "./draftHelpers";
 
 describe("draftHelpers cross-page stitching and frame editing", () => {
@@ -53,7 +54,7 @@ describe("draftHelpers cross-page stitching and frame editing", () => {
     expect(moveBlockInList(["a", "b", "c"], 2, 1)).toEqual(["a", "c", "b"]);
   });
 
-  it("absorbs a split child draft as a multi-part Essay sub-question and totals points", () => {
+  it("absorbs a split child draft as a multi-part Essay sub-question without importing points", () => {
     const parent = createEmptyDraftQuestion(1, "essay");
     parent.stem_blocks = [{ type: "rich_text", text: "Cho hình chóp S.ABCD." }];
 
@@ -63,8 +64,32 @@ describe("draftHelpers cross-page stitching and frame editing", () => {
 
     const combined = absorbDraftAsEssaySubQuestion(parent, child);
     expect(combined.question_type).toBe("essay");
-    const subs = combined.payload_json.sub_questions as Array<{ key: string }>;
+    const subs = combined.payload_json.sub_questions as Array<{ key: string; points?: number | null }>;
     expect(subs.map((s) => s.key)).toEqual(["a", "b", "c"]);
-    expect(getEssayTotalPoints(combined)).toBe(3);
+    expect(subs.every((s) => s.points === null)).toBe(true);
+    expect(getEssayTotalPoints(combined)).toBeNull();
+
+    const importedDraft = toDraftQuestionItem(
+      {
+        item_index: 0,
+        exam_index: 1,
+        part_label: "IV",
+        question_number: 1,
+        question_type: "essay",
+        cognitive_level: "vd",
+        stem_blocks: [{ type: "rich_text", text: "Đề bài" }],
+        payload_json: {
+          sub_questions: [
+            { key: "a", prompt_blocks: [{ type: "rich_text", text: "Ý a" }], points: 1.5, solution_blocks: [] },
+          ],
+        },
+        solution_blocks: [],
+        match_status: "matched",
+        warnings_json: [],
+      },
+      0,
+    );
+    const impSubs = importedDraft.payload_json.sub_questions as Array<{ points?: number | null }>;
+    expect(impSubs[0].points).toBeNull();
   });
 });

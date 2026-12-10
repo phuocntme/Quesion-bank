@@ -13,7 +13,15 @@ export interface TaxonomyNode {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  direct_question_count?: number;
+  total_question_count?: number;
   children: TaxonomyNode[];
+}
+
+export interface TaxonomyStats {
+  total_questions: number;
+  unassigned_questions: number;
+  archived_questions: number;
 }
 
 export interface Tag {

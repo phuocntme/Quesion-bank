@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -109,3 +109,27 @@ class QuestionListOut(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+QuestionBulkAction = Literal[
+    "set_status",
+    "move_to_folder",
+    "add_to_folder",
+    "remove_from_folder",
+    "delete",
+]
+
+
+class QuestionBulkActionRequest(BaseModel):
+    question_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+    action: QuestionBulkAction
+    status: QuestionStatus | None = None
+    folder_id: uuid.UUID | None = None
+    hard: bool = False
+
+
+class QuestionBulkActionOut(BaseModel):
+    action: str
+    affected_count: int
+    skipped_ids: list[uuid.UUID] = Field(default_factory=list)
+    skipped_reasons: list[str] = Field(default_factory=list)

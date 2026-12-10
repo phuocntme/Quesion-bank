@@ -15,7 +15,6 @@ from app.models.blueprint import ExamBlueprint
 from app.models.exam import Exam, ExamItem, ExamSection
 from app.models.question import Question, QuestionTag, QuestionTaxonomy
 from app.models.tag import Tag
-from app.models.taxonomy import TaxonomyNode
 from app.schemas.exams import (
     ExamDetailOut,
     ExamGenerateOut,
@@ -24,6 +23,7 @@ from app.schemas.exams import (
     MatrixDeficitOut,
     MatrixSlotIn,
 )
+from app.services.common.queries import expand_taxonomy_subtree
 from app.services.dedup.service import compute_similarity
 from app.services.exams.service import _DEFAULT_PART_TITLES, _PART_ORDER, hydrate_exams
 
@@ -33,27 +33,6 @@ _SHORT_DEF_PTS = {
     "short_answer": 0.5,
     "essay": 1.0,
 }
-
-
-async def _expand_taxonomy_subtree(
-    db: AsyncSession,
-    root_ids: list[uuid.UUID],
-) -> set[uuid.UUID]:
-    if not root_ids:
-        return set()
-    rows = (await db.execute(select(TaxonomyNode.id, TaxonomyNode.parent_id))).all()
-    children: dict[uuid.UUID | None, list[uuid.UUID]] = {}
-    for nid, pid in rows:
-        children.setdefault(pid, []).append(nid)
-    expanded: set[uuid.UUID] = set(root_ids)
-    queue = list(root_ids)
-    while queue:
-        cur = queue.pop(0)
-        for ch in children.get(cur, []):
-            if ch not in expanded:
-                expanded.add(ch)
-                queue.append(ch)
-    return expanded
 
 
 async def _resolve_slots_from_blueprint(
@@ -128,7 +107,7 @@ async def _fetch_slot_candidates(
         stmt = stmt.where(Question.cognitive_level.in_(slot.cognitive_levels))
 
     if slot.taxonomy_node_ids:
-        tax_ids = await _expand_taxonomy_subtree(db, slot.taxonomy_node_ids)
+        tax_ids = await expand_taxonomy_subtree(db, slot.taxonomy_node_ids)
         if tax_ids:
             q_tax_subq = select(QuestionTaxonomy.question_id).where(
                 QuestionTaxonomy.taxonomy_node_id.in_(tax_ids)
@@ -228,6 +207,12 @@ async def generate_exam_from_matrix(
         for q in selected_for_slot:
             target_list.append((q, slot.points_each))
 
+    if not picked_questions:
+        raise BadRequestError(
+            "Không tìm thấy câu hỏi nào trong kho khớp với ma trận đã chọn. "
+            "Hãy kiểm tra lại Thư mục, Loại câu hỏi hoặc Mức độ nhận thức."
+        )
+
     exam = Exam(
         id=uuid.uuid4(),
         title=payload.title.strip(),
@@ -254,7 +239,11 @@ async def generate_exam_from_matrix(
         q_type = section_types.get(part, "mcq")
         title = str(meta.get("title") or _DEFAULT_PART_TITLES.get(part, f"Phần {part}"))
         items_for_sec = section_items_map[part]
-        tp = meta.get("total_points")
+        tp = (
+            meta.get("total_points")
+            if meta.get("total_points") is not None
+            else meta.get("target_points")
+        )
         if tp is None and items_for_sec:
             tp = round(
                 sum(pts or _SHORT_DEF_PTS.get(q_type, 0.25) for _, pts in items_for_sec),

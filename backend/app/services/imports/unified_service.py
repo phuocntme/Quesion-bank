@@ -37,6 +37,8 @@ from app.schemas.payloads import validate_payload_for_type
 from app.services.assets.media_service import upsert_image_or_svg_bytes
 from app.services.common.blocks import rewrite_blocks_assets, rewrite_payload_assets
 from app.services.dedup.service import build_import_duplicate_map
+from app.services.imports.source_preview import build_docx_source_pages, build_tex_source_pages
+from app.services.ingestion.docx_reader import ParagraphNode, TableNode, read_docx_bytes
 from app.services.ingestion.matcher import (
     ParsedImportResult,
     parse_docx_combined,
@@ -130,6 +132,47 @@ def _render_blocks_to_md(blocks: list[dict[str, Any]], asset_map: dict[str, Asse
     return "\n\n".join(parts).strip()
 
 
+def _serialize_raw_docx_to_markdown(raw_bytes: bytes, asset_map: dict[str, Asset]) -> str:
+    """Fallback Markdown when a DOCX contains readable content without standard headers."""
+    doc = read_docx_bytes(raw_bytes)
+    lines: list[str] = []
+    for node in doc.nodes:
+        if isinstance(node, ParagraphNode):
+            parts: list[str] = []
+            txt = node.text.strip()
+            if txt:
+                parts.append(txt)
+            for sha in node.image_sha256s:
+                asset = asset_map.get(sha)
+                if asset and asset.file_path:
+                    parts.append(f"![Hình minh họa](/media/{asset.file_path})")
+            if parts:
+                lines.append("\n".join(parts))
+        elif isinstance(node, TableNode):
+            if len(node.rows) == 1 and len(node.rows[0]) == 1:
+                for p in node.rows[0][0].paragraphs:
+                    pt = p.text.strip()
+                    if pt:
+                        lines.append(pt)
+                continue
+            grid = [[c.text.replace("\n", " ").strip() for c in r] for r in node.rows]
+            if not grid:
+                continue
+            cols = max((len(r) for r in grid), default=0)
+            if cols < 1:
+                continue
+            hdr = grid[0] + [""] * (cols - len(grid[0]))
+            tbl_lines = [
+                "| " + " | ".join(hdr) + " |",
+                "| " + " | ".join(["---"] * cols) + " |",
+            ]
+            for row in grid[1:]:
+                padded = row + [""] * (cols - len(row))
+                tbl_lines.append("| " + " | ".join(padded) + " |")
+            lines.append("\n".join(tbl_lines))
+    return "\n\n".join(lines).strip()
+
+
 def serialize_parsed_result_to_markdown(
     parsed: ParsedImportResult,
     asset_map: dict[str, Asset],
@@ -186,9 +229,7 @@ def serialize_parsed_result_to_markdown(
             for sub in payload.get("sub_questions") or []:
                 s_key = str(sub.get("key", "")).lower()
                 s_md = _render_blocks_to_md(sub.get("prompt_blocks") or [], asset_map)
-                pts = sub.get("points")
-                pts_suffix = f" ({str(pts).replace('.', ',')} điểm)" if pts is not None else ""
-                line = f"{s_key}) {s_md}{pts_suffix}".strip()
+                line = f"{s_key}) {s_md}".strip()
                 if line:
                     q_lines.append(line)
 
@@ -242,6 +283,7 @@ async def convert_document_to_workspace(
         except UnicodeDecodeError:
             raw_tex = raw_bytes.decode("latin-1", errors="replace")
         md, stats = convert_tex_to_markdown(raw_tex)
+        source_pages = build_tex_source_pages(md)
         return UnifiedConvertOut(
             file_type="tex",
             filename=safe_name,
@@ -249,20 +291,27 @@ async def convert_document_to_workspace(
             raw_source=raw_tex,
             assets=[],
             summary=stats,
+            source_pages=source_pages,
         )
 
     if lower_name.endswith(".docx"):
-        if solution_bytes is not None:
+        effective_sol_bytes = solution_bytes
+        if effective_sol_bytes is not None:
             sol_name = (solution_filename or "").lower()
-            if not sol_name.endswith(".docx") or len(solution_bytes) > MAX_UNIFIED_DOC_BYTES:
+            if not sol_name.endswith(".docx") or len(effective_sol_bytes) > MAX_UNIFIED_DOC_BYTES:
                 raise BadRequestError("Tệp lời giải đi kèm phải có định dạng .docx và <= 50MB.")
+            if (
+                hashlib.sha256(effective_sol_bytes).hexdigest()
+                == hashlib.sha256(raw_bytes).hexdigest()
+            ):
+                effective_sol_bytes = None
 
         _, profile, scoring = await _load_blueprint_and_policies(db, validation_profile_code)
-        if solution_bytes:
+        if effective_sol_bytes:
             parsed = await asyncio.to_thread(
                 parse_docx_split_pair,
                 raw_bytes,
-                solution_bytes,
+                effective_sol_bytes,
                 profile,
                 scoring,
             )
@@ -303,14 +352,33 @@ async def convert_document_to_workspace(
                     )
         await db.commit()
 
+        url_by_sha = {
+            sha: f"/media/{asset.file_path}" for sha, asset in asset_map.items() if asset.file_path
+        }
+        source_pages = await asyncio.to_thread(build_docx_source_pages, raw_bytes, url_by_sha)
+        solution_source_pages = (
+            await asyncio.to_thread(build_docx_source_pages, effective_sol_bytes, url_by_sha)
+            if effective_sol_bytes
+            else []
+        )
+
         md = serialize_parsed_result_to_markdown(parsed, asset_map)
+        summary = dict(parsed.summary or {})
+        if not md.strip():
+            raw_md = await asyncio.to_thread(_serialize_raw_docx_to_markdown, raw_bytes, asset_map)
+            if raw_md.strip():
+                md = raw_md
+                summary["fallback_raw_markdown"] = True
+
         return UnifiedConvertOut(
             file_type="docx",
             filename=safe_name,
             markdown=md,
             raw_source=None,
             assets=out_assets,
-            summary=parsed.summary,
+            summary=summary,
+            source_pages=source_pages,
+            solution_source_pages=solution_source_pages,
         )
 
     raise BadRequestError("Chỉ hỗ trợ chuyển đổi trực tiếp tệp .docx hoặc .tex tại endpoint này.")
@@ -328,6 +396,15 @@ def _inject_preview_urls(
             if sha and sha in url_by_sha:
                 blk["url"] = url_by_sha[sha]
     return rewritten
+
+
+def _strip_payload_points(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of question payload with imported per-sub-question points cleared."""
+    cleaned = copy.deepcopy(payload)
+    for sub in cleaned.get("sub_questions") or []:
+        if isinstance(sub, dict) and "points" in sub:
+            sub["points"] = None
+    return cleaned
 
 
 def _inject_preview_urls_payload(
@@ -450,8 +527,8 @@ async def preview_markdown_questions(
                 question_type=draft.question_type,  # type: ignore[arg-type]
                 cognitive_level=draft.cognitive_level,  # type: ignore[arg-type]
                 stem_blocks=_inject_preview_urls(draft.stem_blocks, asset_map, url_by_sha),
-                payload_json=_inject_preview_urls_payload(
-                    draft.payload_json, asset_map, url_by_sha
+                payload_json=_strip_payload_points(
+                    _inject_preview_urls_payload(draft.payload_json, asset_map, url_by_sha)
                 ),
                 solution_blocks=_inject_preview_urls(draft.solution_blocks, asset_map, url_by_sha),
                 source_label=source_label or draft.source_label,
@@ -605,7 +682,7 @@ async def direct_commit_questions(
             ocr_cache=ocr_cache,
         )
 
-        payload_copy = copy.deepcopy(item_in.payload_json)
+        payload_copy = _strip_payload_points(item_in.payload_json)
         for opt in payload_copy.get("options") or []:
             if isinstance(opt, dict) and isinstance(opt.get("blocks"), list):
                 opt["blocks"] = await _materialize_blocks_assets(
@@ -663,6 +740,7 @@ async def direct_commit_questions(
             stem_blocks=stem_blocks,
             payload_json=validated_payload,
             solution_blocks=solution_blocks,
+            default_points=None,
             source_label=item_in.source_label or req.filename,
             ai_generated=False,
             owner_id=owner_id,
@@ -716,14 +794,6 @@ async def direct_commit_questions(
             select(BrandingProfile.id).where(BrandingProfile.is_default.is_(True)).limit(1)
         )
         branding_id = brand_res.scalar_one_or_none()
-        section_pts_map: dict[str, float | None] = {}
-        if bp and isinstance(bp.sections_json, list):
-            for raw_sec in bp.sections_json:
-                if isinstance(raw_sec, dict) and raw_sec.get("part_label"):
-                    pts_val = raw_sec.get("target_points")
-                    section_pts_map[str(raw_sec["part_label"])] = (
-                        float(pts_val) if isinstance(pts_val, (int, float)) else None
-                    )
 
         title = (req.exam_title or "").strip() or f"Đề nhập từ {req.filename}"
         exam = Exam(
@@ -761,7 +831,7 @@ async def direct_commit_questions(
                 part_label=part_lbl,
                 title=_DEFAULT_PART_TITLES.get(part_lbl, f"Phần {part_lbl}"),
                 question_type=part_items[0].question_type,
-                target_points=section_pts_map.get(part_lbl),
+                target_points=None,
             )
             db.add(sec)
             await db.flush()

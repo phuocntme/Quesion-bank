@@ -10,11 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.question import QuestionVersion
 from app.routes.deps import get_db
 from app.schemas.questions import (
+    QuestionBulkActionOut,
+    QuestionBulkActionRequest,
     QuestionCreate,
     QuestionListOut,
     QuestionOut,
     QuestionUpdate,
     QuestionVersionOut,
+)
+from app.services.questions.service import (
+    bulk_questions_action as bulk_questions_action_svc,
 )
 from app.services.questions.service import (
     create_question as create_question_svc,
@@ -48,6 +53,8 @@ async def list_questions(
     cognitive_level: str | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
     taxonomy_node_id: uuid.UUID | None = Query(default=None),
+    include_subfolders: bool = Query(default=True),
+    unassigned: bool = Query(default=False),
     tag_id: uuid.UUID | None = Query(default=None),
     validation_profile_code: str = Query(default="cv_7991_thpt"),
     page: int = Query(default=1, ge=1),
@@ -61,6 +68,8 @@ async def list_questions(
         cognitive_level=cognitive_level,
         status_filter=status_filter,
         taxonomy_node_id=taxonomy_node_id,
+        include_subfolders=include_subfolders,
+        unassigned=unassigned,
         tag_id=tag_id,
         validation_profile_code=validation_profile_code,
         page=page,
@@ -74,6 +83,14 @@ async def create_question(
     db: AsyncSession = Depends(get_db),
 ) -> QuestionOut:
     return await create_question_svc(db, payload)
+
+
+@router.post("/bulk", response_model=QuestionBulkActionOut)
+async def bulk_questions(
+    payload: QuestionBulkActionRequest,
+    db: AsyncSession = Depends(get_db),
+) -> QuestionBulkActionOut:
+    return await bulk_questions_action_svc(db, payload)
 
 
 @router.get("/{question_id}", response_model=QuestionOut)

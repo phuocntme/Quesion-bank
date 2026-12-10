@@ -18,10 +18,12 @@ import type {
   OcrHealthOut,
   OcrInspectOut,
   OcrSessionOut,
+  SourcePage,
   UnifiedAsset,
 } from "../../api/types";
 import { type NormalizedBox, RegionCropCanvas } from "../../components/ocr/RegionCropCanvas";
 import type { DetectedFileKind } from "./fileDetector";
+import { SourceDocumentViewer } from "./SourceDocumentViewer";
 
 interface OcrSourceColumnProps {
   detectedKind: DetectedFileKind | null;
@@ -32,10 +34,15 @@ interface OcrSourceColumnProps {
   onSelectSolutionFile: (file: File | null) => void;
   onReconvertWithSolution: () => void;
 
-  // DOCX / TEX compact metadata
+  // DOCX / TEX compact metadata & rendered pages
   docxAssets: UnifiedAsset[];
   onAttachAssetToActive: (asset: UnifiedAsset) => void;
   rawTexSource: string | null;
+  sourcePages?: SourcePage[];
+  solutionSourcePages?: SourcePage[];
+  activeQuestionAnchor?: { partLabel: string; questionNumber: number } | null;
+  onJumpToQuestionAnchor?: (partLabel: string | null, questionNumber: number) => void;
+  onAttachImageUrlToActive?: (url: string) => void;
 
   // OCR workspace
   ocrHealth?: OcrHealthOut;
@@ -76,6 +83,11 @@ export function OcrSourceColumn({
   docxAssets,
   onAttachAssetToActive,
   rawTexSource,
+  sourcePages = [],
+  solutionSourcePages = [],
+  activeQuestionAnchor = null,
+  onJumpToQuestionAnchor,
+  onAttachImageUrlToActive,
   ocrHealth,
   inspectMeta,
   session,
@@ -98,6 +110,9 @@ export function OcrSourceColumn({
   const solInputRef = useRef<HTMLInputElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [blocksOpen, setBlocksOpen] = useState(false);
+  const [assetsOpen, setAssetsOpen] = useState(false);
+  const [docxTab, setDocxTab] = useState<"exam" | "solution">("exam");
+  const [texViewMode, setTexViewMode] = useState<"rendered" | "source">("rendered");
   const totalPages = Math.max(1, inspectMeta?.total_pages ?? session?.pages.length ?? 1);
   const [rangeFrom, setRangeFrom] = useState(1);
   const [rangeTo, setRangeTo] = useState(4);
@@ -408,13 +423,39 @@ export function OcrSourceColumn({
         {/* DOCX Mode */}
         {primaryFile && detectedKind === "docx" && (
           <div className="space-y-3 text-xs">
-            <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/60 p-3">
-              <FileText className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="font-bold text-slate-900">Đã tách câu hỏi từ Word (.docx)</div>
-                <p className="text-slate-600">
-                  Chỉnh sửa từng câu ở cột giữa và xem kết quả cuối ở cột bên phải.
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/60 p-2.5">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 shrink-0 text-blue-600" />
+                <span className="font-bold text-slate-900">Tài liệu Word gốc</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {solutionSourcePages.length > 0 && (
+                  <div className="inline-flex overflow-hidden rounded-lg border border-blue-300 bg-white text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setDocxTab("exam")}
+                      className={`px-2 py-1 ${
+                        docxTab === "exam"
+                          ? "bg-blue-600 text-white"
+                          : "text-blue-800 hover:bg-blue-50"
+                      }`}
+                    >
+                      Đề gốc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDocxTab("solution")}
+                      className={`px-2 py-1 ${
+                        docxTab === "solution"
+                          ? "bg-blue-600 text-white"
+                          : "text-blue-800 hover:bg-blue-50"
+                      }`}
+                    >
+                      Đáp án gốc
+                    </button>
+                  </div>
+                )}
 
                 <input
                   ref={solInputRef}
@@ -427,46 +468,88 @@ export function OcrSourceColumn({
                     onSelectSolutionFile(f);
                   }}
                 />
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => solInputRef.current?.click()}
+                  className="rounded-lg border border-blue-300 bg-white px-2.5 py-1 text-[11px] font-medium text-blue-800 hover:bg-blue-50"
+                >
+                  {solutionFile ? `Đáp án: ${solutionFile.name}` : "+ Ghép file Đáp án riêng"}
+                </button>
+                {solutionFile && (
                   <button
                     type="button"
-                    onClick={() => solInputRef.current?.click()}
-                    className="rounded-lg border border-blue-300 bg-white px-2.5 py-1 font-medium text-blue-800 hover:bg-blue-50"
+                    disabled={busyConverting}
+                    onClick={onReconvertWithSolution}
+                    className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                   >
-                    {solutionFile ? `Đáp án: ${solutionFile.name}` : "+ Ghép file Đáp án riêng"}
+                    Ghép lại
                   </button>
-                  {solutionFile && (
-                    <button
-                      type="button"
-                      disabled={busyConverting}
-                      onClick={onReconvertWithSolution}
-                      className="rounded-lg bg-blue-600 px-2.5 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                    >
-                      Ghép lại
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
             </div>
 
+            {(() => {
+              const activeDocPages =
+                docxTab === "solution" && solutionSourcePages.length > 0
+                  ? solutionSourcePages
+                  : sourcePages;
+              if (busyConverting && activeDocPages.length === 0) {
+                return (
+                  <div className="flex min-h-[300px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500">
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin text-blue-600" />
+                    Đang dựng bản xem tài liệu Word gốc...
+                  </div>
+                );
+              }
+              if (activeDocPages.length > 0) {
+                return (
+                  <SourceDocumentViewer
+                    pages={activeDocPages}
+                    activeAnchor={activeQuestionAnchor}
+                    onSelectAnchor={onJumpToQuestionAnchor}
+                    onAttachImageUrl={onAttachImageUrlToActive}
+                    activeQuestionLabel={activeQuestionLabel}
+                  />
+                );
+              }
+              return (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-600">
+                  Đã tách câu hỏi từ Word (.docx). Chỉnh sửa từng câu ở cột giữa và xem kết quả cuối ở cột bên phải.
+                </div>
+              );
+            })()}
+
             {docxAssets.length > 0 && (
-              <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-                <div className="font-semibold text-slate-700">
-                  Ảnh trích xuất từ Word ({docxAssets.length}) — bấm để gắn thêm vào {activeQuestionLabel}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {docxAssets.map((a) => (
-                    <button
-                      key={a.asset_id}
-                      type="button"
-                      onClick={() => onAttachAssetToActive(a)}
-                      className="flex flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-[11px] hover:border-emerald-400 hover:bg-emerald-50"
-                    >
-                      <img src={a.url} alt={a.filename} className="h-14 w-full object-contain" />
-                      <span className="font-medium text-emerald-700">+ Gắn vào {activeQuestionLabel}</span>
-                    </button>
-                  ))}
-                </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70">
+                <button
+                  type="button"
+                  onClick={() => setAssetsOpen((prev) => !prev)}
+                  className="flex w-full items-center justify-between px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100/70"
+                >
+                  <span>
+                    Ảnh trích xuất từ Word ({docxAssets.length}) — bấm để gắn vào {activeQuestionLabel}
+                  </span>
+                  {sourcePages.length === 0 || assetsOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                {(sourcePages.length === 0 || assetsOpen) && (
+                  <div className="grid grid-cols-2 gap-2 border-t border-slate-200 p-2.5">
+                    {docxAssets.map((a) => (
+                      <button
+                        key={a.asset_id}
+                        type="button"
+                        onClick={() => onAttachAssetToActive(a)}
+                        className="flex flex-col items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 text-[11px] hover:border-emerald-400 hover:bg-emerald-50"
+                      >
+                        <img src={a.url} alt={a.filename} className="h-14 w-full object-contain" />
+                        <span className="font-medium text-emerald-700">+ Gắn vào {activeQuestionLabel}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -474,15 +557,53 @@ export function OcrSourceColumn({
 
         {/* .TEX Mode */}
         {primaryFile && detectedKind === "tex" && (
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3 text-violet-900">
-              <FileCode2 className="h-4 w-4 shrink-0 text-violet-600" />
-              <span className="font-semibold">Mã nguồn .tex gốc (chỉ đọc đối chiếu)</span>
+          <div className="space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/60 p-2.5 text-violet-900">
+              <div className="flex items-center gap-2">
+                <FileCode2 className="h-4 w-4 shrink-0 text-violet-600" />
+                <span className="font-semibold">Tài liệu LaTeX (.tex) gốc</span>
+              </div>
+              {sourcePages.length > 0 && (
+                <div className="inline-flex overflow-hidden rounded-lg border border-violet-300 bg-white text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setTexViewMode("rendered")}
+                    className={`px-2 py-1 ${
+                      texViewMode === "rendered"
+                        ? "bg-violet-600 text-white"
+                        : "text-violet-800 hover:bg-violet-50"
+                    }`}
+                  >
+                    Bản xem tài liệu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTexViewMode("source")}
+                    className={`px-2 py-1 ${
+                      texViewMode === "source"
+                        ? "bg-violet-600 text-white"
+                        : "text-violet-800 hover:bg-violet-50"
+                    }`}
+                  >
+                    Mã .tex gốc
+                  </button>
+                </div>
+              )}
             </div>
-            {rawTexSource && (
-              <pre className="max-h-[68vh] overflow-auto rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
-                {rawTexSource}
-              </pre>
+
+            {sourcePages.length > 0 && texViewMode === "rendered" ? (
+              <SourceDocumentViewer
+                pages={sourcePages}
+                activeAnchor={activeQuestionAnchor}
+                onSelectAnchor={onJumpToQuestionAnchor}
+                activeQuestionLabel={activeQuestionLabel}
+              />
+            ) : (
+              rawTexSource && (
+                <pre className="max-h-[68vh] overflow-auto rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
+                  {rawTexSource}
+                </pre>
+              )
             )}
           </div>
         )}

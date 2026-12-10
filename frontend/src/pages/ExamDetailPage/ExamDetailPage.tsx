@@ -24,6 +24,26 @@ import { QuestionPickerModal } from "./QuestionPickerModal";
 
 const PART_ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 
+function serializeSectionsForCompare(secs: ExamSection[]): string {
+  return JSON.stringify(
+    secs.map((sec, sIdx) => ({
+      order_index: sIdx,
+      part_label: sec.part_label,
+      title: sec.title,
+      instructions: sec.instructions ?? "",
+      question_type: sec.question_type,
+      target_points: sec.target_points ?? null,
+      items: (sec.items ?? []).map((it, iIdx) => ({
+        question_id: it.question_id,
+        order_index: iIdx,
+        points_override: it.points_override ?? null,
+        lock_position: Boolean(it.lock_position),
+        lock_inner_shuffle: Boolean(it.lock_inner_shuffle),
+      })),
+    })),
+  );
+}
+
 export function ExamDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { data: exam, isLoading, isError, error } = useExam(id);
@@ -70,6 +90,7 @@ export function ExamDetailPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pickerSectionIdx, setPickerSectionIdx] = useState<number | null>(null);
+  const [sectionQuickPts, setSectionQuickPts] = useState<Record<number, string>>({});
 
   useEffect(() => {
     if (!exam) return;
@@ -91,6 +112,45 @@ export function ExamDetailPage() {
       })),
     );
   }, [exam]);
+
+  const savedQuestionCount = useMemo(
+    () => (exam?.sections ?? []).reduce((sum, s) => sum + (s.items?.length ?? 0), 0),
+    [exam],
+  );
+  const draftQuestionCount = useMemo(
+    () => sections.reduce((sum, s) => sum + (s.items?.length ?? 0), 0),
+    [sections],
+  );
+  const hasUnsavedStructure = useMemo(() => {
+    if (!exam) return false;
+    const savedNorm: ExamSection[] = (exam.sections ?? []).map((sec) => ({
+      ...sec,
+      items: [...(sec.items ?? [])].sort((a, b) => a.order_index - b.order_index),
+    }));
+    return serializeSectionsForCompare(sections) !== serializeSectionsForCompare(savedNorm);
+  }, [exam, sections]);
+
+  const totalAssignedPoints = useMemo(() => {
+    const sum = sections.reduce(
+      (acc, sec) =>
+        acc +
+        (sec.items ?? []).reduce(
+          (s, it) => s + (typeof it.points_override === "number" ? it.points_override : 0),
+          0,
+        ),
+      0,
+    );
+    return Math.round(sum * 100) / 100;
+  }, [sections]);
+
+  const missingPointsCount = useMemo(
+    () =>
+      sections.reduce(
+        (acc, sec) => acc + (sec.items ?? []).filter((it) => it.points_override == null).length,
+        0,
+      ),
+    [sections],
+  );
 
   if (isLoading) {
     return (
@@ -137,8 +197,8 @@ export function ExamDetailPage() {
     }
   }
 
-  async function handleSaveStructure() {
-    if (!exam) return;
+  async function handleSaveStructure(): Promise<boolean> {
+    if (!exam) return false;
     setStatusMsg(null);
     setErrorMsg(null);
     const normalized: ExamSection[] = sections.map((sec, sIdx) => ({
@@ -155,9 +215,39 @@ export function ExamDetailPage() {
     try {
       await updateStructure.mutateAsync({ id: exam.id, sections: normalized });
       setStatusMsg("Đã lưu cấu trúc phần & danh sách câu hỏi của đề thi.");
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Lưu cấu trúc đề thi thất bại.");
+      return false;
     }
+  }
+
+  async function handleSwitchToVariants() {
+    if (hasUnsavedStructure) {
+      const ok = await handleSaveStructure();
+      if (!ok) return;
+    }
+    setActiveTab("variants");
+  }
+
+  async function handleOpenExamExport() {
+    if (!exam) return;
+    if (draftQuestionCount === 0) {
+      setErrorMsg(
+        "Đề thi chưa có câu hỏi nào. Hãy bấm 'Chọn câu hỏi từ kho' ở các phần bên dưới trước khi xuất tệp.",
+      );
+      return;
+    }
+    if (hasUnsavedStructure) {
+      const ok = await handleSaveStructure();
+      if (!ok) return;
+    }
+    setExportModalState({
+      open: true,
+      targetType: "exam",
+      targetId: exam.id,
+      targetTitle: exam.title,
+    });
   }
 
   function addSection() {
@@ -252,6 +342,40 @@ export function ExamDetailPage() {
     );
   }
 
+  function applyUniformPointsToSection(secIdx: number, ptsPerQuestion: number) {
+    if (!Number.isFinite(ptsPerQuestion) || ptsPerQuestion < 0) return;
+    setSections((prev) =>
+      prev.map((sec, sIdx) => {
+        if (sIdx !== secIdx) return sec;
+        const nextItems = (sec.items ?? []).map((it) => ({
+          ...it,
+          points_override: ptsPerQuestion,
+        }));
+        const sum = Math.round(ptsPerQuestion * nextItems.length * 100) / 100;
+        return {
+          ...sec,
+          target_points: nextItems.length > 0 ? sum : sec.target_points,
+          items: nextItems,
+        };
+      }),
+    );
+  }
+
+  function splitTargetPointsAcrossSection(secIdx: number) {
+    const sec = sections[secIdx];
+    const count = sec?.items?.length ?? 0;
+    const target = sec?.target_points;
+    if (!sec || count === 0 || target == null || target <= 0) return;
+    const each = Math.round((target / count) * 10000) / 10000;
+    setSections((prev) =>
+      prev.map((s, sIdx) =>
+        sIdx === secIdx
+          ? { ...s, items: (s.items ?? []).map((it) => ({ ...it, points_override: each })) }
+          : s,
+      ),
+    );
+  }
+
   const activePickerIds = new Set(
     pickerSectionIdx !== null
       ? (sections[pickerSectionIdx]?.items ?? []).map((i) => i.question_id)
@@ -286,15 +410,9 @@ export function ExamDetailPage() {
           </button>
           <button
             type="button"
-            onClick={() =>
-              setExportModalState({
-                open: true,
-                targetType: "exam",
-                targetId: exam.id,
-                targetTitle: exam.title,
-              })
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            disabled={updateStructure.isPending}
+            onClick={() => void handleOpenExamExport()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
             <FileDown className="h-4 w-4" />
             Xuất đề
@@ -316,8 +434,9 @@ export function ExamDetailPage() {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab("variants")}
-          className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-semibold ${
+          disabled={updateStructure.isPending}
+          onClick={() => void handleSwitchToVariants()}
+          className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-semibold disabled:opacity-50 ${
             activeTab === "variants"
               ? "border-blue-600 text-blue-700"
               : "border-transparent text-slate-600 hover:text-slate-900"
@@ -327,6 +446,32 @@ export function ExamDetailPage() {
           Trộn mã đề (101, 102...)
         </button>
       </div>
+
+      {hasUnsavedStructure && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            Bạn có thay đổi cấu trúc/câu hỏi chưa lưu. Hệ thống sẽ tự lưu khi bạn chuyển sang Trộn mã đề hoặc Xuất đề.
+          </span>
+          <button
+            type="button"
+            disabled={updateStructure.isPending}
+            onClick={() => void handleSaveStructure()}
+            className="rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {updateStructure.isPending ? "Đang lưu..." : "Lưu cấu trúc ngay"}
+          </button>
+        </div>
+      )}
+
+      {draftQuestionCount === 0 && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span>
+            Đề thi này hiện chưa có câu hỏi nào. Hãy bấm <strong>Chọn câu hỏi từ kho</strong> ở các phần bên dưới để thêm câu hỏi trước khi trộn mã đề hoặc xuất tệp.
+          </span>
+        </div>
+      )}
 
       {dupCheckEnabled && examDuplicates && (
         <div
@@ -372,6 +517,7 @@ export function ExamDetailPage() {
         <ExamVariantsPanel
           examId={exam.id}
           examTitle={exam.title}
+          questionCount={savedQuestionCount}
           onExportVariant={(variant: ExamVariantOut) =>
             setExportModalState({
               open: true,
@@ -537,11 +683,33 @@ export function ExamDetailPage() {
       <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-800 uppercase">
-              Cấu trúc phần & Danh sách câu hỏi ({sections.reduce((acc, s) => acc + (s.items?.length ?? 0), 0)} câu)
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-800 uppercase">
+                Cấu trúc phần & Danh sách câu hỏi ({draftQuestionCount} câu)
+              </h3>
+              {(() => {
+                const examTarget = Number(totalPoints) || 0;
+                const matchesTarget =
+                  missingPointsCount === 0 &&
+                  examTarget > 0 &&
+                  Math.abs(totalAssignedPoints - examTarget) < 0.01;
+                return (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      matchesTarget
+                        ? "bg-emerald-50 text-emerald-800"
+                        : "bg-amber-50 text-amber-800"
+                    }`}
+                  >
+                    Tổng điểm đã nhập: {String(totalAssignedPoints).replace(".", ",")} /{" "}
+                    {String(examTarget).replace(".", ",")} điểm
+                    {missingPointsCount > 0 ? ` · còn ${missingPointsCount} câu chưa nhập điểm` : ""}
+                  </span>
+                );
+              })()}
+            </div>
             <p className="text-xs text-slate-500">
-              Sắp xếp thứ tự, tùy chỉnh điểm từng câu và khóa đảo vị trí/mệnh đề trước khi lưu.
+              Sắp xếp thứ tự, tự nhập điểm từng câu và khóa đảo vị trí/mệnh đề trước khi lưu.
             </p>
           </div>
 
@@ -652,6 +820,65 @@ export function ExamDetailPage() {
                     className="w-full rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs"
                   />
                 </div>
+
+                {(sec.items?.length ?? 0) > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs">
+                    <span className="font-medium text-slate-700">
+                      Điểm phần này:{" "}
+                      <strong>
+                        {String(
+                          Math.round(
+                            (sec.items ?? []).reduce(
+                              (sum, it) =>
+                                sum +
+                                (typeof it.points_override === "number" ? it.points_override : 0),
+                              0,
+                            ) * 100,
+                          ) / 100,
+                        ).replace(".", ",")}
+                      </strong>{" "}
+                      điểm
+                      {sec.target_points != null
+                        ? ` / mục tiêu ${String(sec.target_points).replace(".", ",")} điểm`
+                        : ""}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="number"
+                        step="0.05"
+                        min={0}
+                        value={sectionQuickPts[sIdx] ?? ""}
+                        onChange={(e) =>
+                          setSectionQuickPts((prev) => ({ ...prev, [sIdx]: e.target.value }))
+                        }
+                        placeholder="Điểm mỗi câu"
+                        className="w-28 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={!sectionQuickPts[sIdx]}
+                        onClick={() => {
+                          const v = Number(sectionQuickPts[sIdx]);
+                          if (Number.isFinite(v) && v >= 0) {
+                            applyUniformPointsToSection(sIdx, v);
+                          }
+                        }}
+                        className="rounded border border-blue-200 bg-blue-50 px-2.5 py-1 font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-45"
+                      >
+                        Áp dụng cả phần
+                      </button>
+                      {sec.target_points != null && sec.target_points > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => splitTargetPointsAcrossSection(sIdx)}
+                          className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          Chia đều {String(sec.target_points).replace(".", ",")}đ
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   {(sec.items ?? []).map((item, iIdx) => (

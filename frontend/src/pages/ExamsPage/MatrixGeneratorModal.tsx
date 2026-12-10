@@ -9,6 +9,7 @@ import {
 } from "../../api/hooks";
 import type {
   CognitiveLevel,
+  ExamBlueprint,
   ExamGenerateOut,
   MatrixSlotIn,
   QuestionType,
@@ -23,6 +24,23 @@ interface MatrixGeneratorModalProps {
   open: boolean;
   onClose: () => void;
   onOpenExam: (examId: string) => void;
+}
+
+const ROMAN_PARTS = ["I", "II", "III", "IV", "V", "VI"];
+
+function mapBlueprintToSlots(bp: ExamBlueprint): MatrixSlotIn[] {
+  return bp.sections_json.map((s, idx) => {
+    const count = Number(s.count ?? s.question_count ?? 4) || 4;
+    return {
+      part_label: String(s.part_label ?? s.part ?? ROMAN_PARTS[idx] ?? idx + 1),
+      question_type: String(s.question_type ?? "mcq") as QuestionType,
+      taxonomy_node_ids: [],
+      cognitive_levels: [],
+      tag_names: [],
+      count,
+      points_each: null,
+    };
+  });
 }
 
 export function MatrixGeneratorModal({
@@ -49,7 +67,7 @@ export function MatrixGeneratorModal({
       cognitive_levels: [],
       tag_names: [],
       count: 12,
-      points_each: 0.25,
+      points_each: null,
     },
     {
       part_label: "II",
@@ -58,7 +76,7 @@ export function MatrixGeneratorModal({
       cognitive_levels: [],
       tag_names: [],
       count: 4,
-      points_each: 1.0,
+      points_each: null,
     },
     {
       part_label: "III",
@@ -67,12 +85,28 @@ export function MatrixGeneratorModal({
       cognitive_levels: [],
       tag_names: [],
       count: 6,
-      points_each: 0.5,
+      points_each: null,
     },
   ]);
 
   const [result, setResult] = useState<ExamGenerateOut | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const emptySelectedFolders = useMemo(() => {
+    const map = new Map(flatTax.map((t) => [t.id, t]));
+    const seen = new Set<string>();
+    const empties: Array<{ id: string; name: string }> = [];
+    for (const sl of slots) {
+      const fid = sl.taxonomy_node_ids[0];
+      if (!fid || seen.has(fid)) continue;
+      const node = map.get(fid);
+      if (node && node.total_question_count === 0) {
+        seen.add(fid);
+        empties.push({ id: fid, name: node.label });
+      }
+    }
+    return empties;
+  }, [slots, flatTax]);
 
   useEffect(() => {
     if (!open) return;
@@ -82,17 +116,7 @@ export function MatrixGeneratorModal({
       const bp = blueprints[0];
       setBlueprintId(bp.id);
       if (bp.sections_json.length > 0) {
-        setSlots(
-          bp.sections_json.map((s, idx) => ({
-            part_label: String(s.part_label ?? ["I", "II", "III", "IV"][idx] ?? idx + 1),
-            question_type: (String(s.question_type ?? "mcq") as QuestionType),
-            taxonomy_node_ids: [],
-            cognitive_levels: [],
-            tag_names: [],
-            count: Number(s.count ?? s.question_count ?? 4) || 4,
-            points_each: s.points_each != null ? Number(s.points_each) : null,
-          })),
-        );
+        setSlots(mapBlueprintToSlots(bp));
       }
     }
     if (!brandingId && brandings.length > 0) {
@@ -106,17 +130,7 @@ export function MatrixGeneratorModal({
     setBlueprintId(nextId);
     const bp = blueprints.find((b) => b.id === nextId);
     if (bp && bp.sections_json.length > 0) {
-      setSlots(
-        bp.sections_json.map((s, idx) => ({
-          part_label: String(s.part_label ?? ["I", "II", "III", "IV"][idx] ?? idx + 1),
-          question_type: (String(s.question_type ?? "mcq") as QuestionType),
-          taxonomy_node_ids: [],
-          cognitive_levels: [],
-          tag_names: [],
-          count: Number(s.count ?? s.question_count ?? 4) || 4,
-          points_each: s.points_each != null ? Number(s.points_each) : null,
-        })),
-      );
+      setSlots(mapBlueprintToSlots(bp));
     }
   }
 
@@ -136,6 +150,8 @@ export function MatrixGeneratorModal({
         blueprint_id: blueprintId || null,
         blueprint_code: selectedBp?.code ?? null,
         branding_profile_id: brandingId || null,
+        duration_minutes: selectedBp?.duration_minutes ?? null,
+        total_points: selectedBp?.total_points ?? null,
         slots,
         avoid_duplicates: avoidDuplicates,
         seed: Number(seed) || 42,
@@ -247,7 +263,7 @@ export function MatrixGeneratorModal({
                       cognitive_levels: [],
                       tag_names: [],
                       count: 2,
-                      points_each: 0.25,
+                      points_each: null,
                     },
                   ])
                 }
@@ -301,10 +317,10 @@ export function MatrixGeneratorModal({
                   }
                   className="col-span-3 rounded border border-slate-300 px-1.5 py-1"
                 >
-                  <option value="">Tất cả chuyên đề</option>
+                  <option value="">Tất cả thư mục</option>
                   {flatTax.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.label}
+                      {t.label} ({t.total_question_count})
                     </option>
                   ))}
                 </select>
@@ -351,17 +367,19 @@ export function MatrixGeneratorModal({
                 <input
                   type="number"
                   step="0.05"
+                  min={0}
                   value={slot.points_each ?? ""}
                   onChange={(e) =>
                     setSlots((prev) =>
                       prev.map((s, i) =>
                         i === idx
-                          ? { ...s, points_each: e.target.value ? Number(e.target.value) : null }
+                          ? { ...s, points_each: e.target.value === "" ? null : Number(e.target.value) }
                           : s,
                       ),
                     )
                   }
-                  placeholder="Điểm"
+                  placeholder="Tự nhập"
+                  title="Để trống để tự nhập điểm từng câu sau khi tạo đề, hoặc nhập điểm mặc định cho nhóm câu này"
                   className="col-span-1 rounded border border-slate-300 px-1.5 py-1"
                 />
                 <button
@@ -374,6 +392,17 @@ export function MatrixGeneratorModal({
               </div>
             ))}
           </div>
+
+          {emptySelectedFolders.length > 0 && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                Thư mục{" "}
+                <strong>{emptySelectedFolders.map((f) => `"${f.name}"`).join(", ")}</strong> hiện
+                có <strong>0 câu hỏi</strong> — hệ thống sẽ không bốc được câu từ thư mục này.
+              </span>
+            </div>
+          )}
 
           {errorMsg && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
