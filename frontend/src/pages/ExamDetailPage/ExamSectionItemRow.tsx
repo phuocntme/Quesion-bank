@@ -75,7 +75,7 @@ export function ExamSectionItemRow({
                 });
               }}
               placeholder="Nhập điểm"
-              className={`w-20 rounded border px-1.5 py-0.5 font-semibold ${
+              className={`w-24 rounded border px-1.5 py-0.5 font-semibold ${
                 item.points_override == null
                   ? "border-amber-300 bg-amber-50/60 text-amber-900 placeholder:font-normal placeholder:text-amber-600"
                   : "border-emerald-300 bg-white text-slate-900"

@@ -48,7 +48,6 @@ services:
       AI_REQUEST_TIMEOUT_SEC: ${AI_REQUEST_TIMEOUT_SEC:-60}
     volumes:
       - media_data:/data/media
-      - ./example-data:/app/example-data:ro
     tmpfs:
       - /tmp/qbank-work:size=512m,noexec,nosuid,nodev
     depends_on:
@@ -124,6 +123,11 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pg_data:

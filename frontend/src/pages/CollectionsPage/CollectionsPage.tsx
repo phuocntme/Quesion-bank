@@ -105,8 +105,8 @@ export function CollectionsPage() {
       ) : collections.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
           Chưa có tuyển tập nào. Bấm <strong>Tạo tuyển tập mới</strong> hoặc tạo nhanh từ{" "}
-          <Link to="/imports" className="font-medium text-blue-600 hover:underline">
-            Staging Review
+          <Link to="/import" className="font-medium text-blue-600 hover:underline">
+            Nhập tài liệu 3 cột
           </Link>
           .
         </div>

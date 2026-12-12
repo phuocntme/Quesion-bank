@@ -181,7 +181,7 @@ export function ExamsPage() {
       ) : filteredExams.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
           Chưa có đề thi nào phù hợp. Bấm <strong>Tạo đề thi mới</strong> hoặc tạo nhanh khi{" "}
-          <Link to="/imports" className="font-medium text-blue-600 hover:underline">
+          <Link to="/import" className="font-medium text-blue-600 hover:underline">
             Nhập từ file Word
           </Link>
           .

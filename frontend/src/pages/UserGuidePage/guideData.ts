@@ -40,7 +40,7 @@ export const WORKFLOW_OVERVIEW: WorkflowOverviewStep[] = [
     title: "Đưa câu hỏi vào hệ thống",
     description:
       "Tải lên file Word (.docx), quét PDF/Ảnh bằng OCR, hoặc tự soạn mới với Trợ lý LaTeX.",
-    to: "/imports",
+    to: "/import",
     cta: "Nhập Word / OCR",
   },
   {
@@ -75,7 +75,7 @@ export const GUIDE_TABS: GuideTabItem[] = [
     label: "1. Nhập từ Word (.docx)",
     summary:
       "Dùng khi bạn đã có sẵn file đề thi Word. Hệ thống tự đổi công thức Word gốc sang LaTeX, tách từng câu và lưu ảnh không bị trùng.",
-    targetRoute: "/imports",
+    targetRoute: "/import",
     targetLabel: "Mở trang Nhập từ Word",
     steps: [
       {

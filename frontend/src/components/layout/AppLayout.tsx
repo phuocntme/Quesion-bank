@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import {
   BookCopy,
   BookOpen,
@@ -245,7 +245,15 @@ export function AppLayout() {
         </header>
 
         <main className="min-w-0 flex-1 p-4 sm:p-6">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="flex min-h-[40vh] items-center justify-center p-8 text-sm font-medium text-slate-500">
+                Đang tải trang...
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

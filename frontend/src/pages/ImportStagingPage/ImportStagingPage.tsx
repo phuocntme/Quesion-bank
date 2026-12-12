@@ -153,7 +153,7 @@ export function ImportStagingPage() {
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link to="/imports" className="text-xs font-medium text-blue-600 hover:underline">
+          <Link to="/import" className="text-xs font-medium text-blue-600 hover:underline">
             ← Quay lại Import DOCX
           </Link>
           <h2 className="mt-1 text-xl font-bold text-slate-900">

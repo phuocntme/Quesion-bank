@@ -1,25 +1,57 @@
+import { lazy } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AccessGateModal } from "./components/access/AccessGateModal";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ErrorBoundary } from "./components/ui";
-import { AiSettingsPage } from "./pages/AiSettingsPage";
-import { BlueprintsPage } from "./pages/BlueprintsPage";
-import { BrandingPage } from "./pages/BrandingPage";
-import { CollectionDetailPage } from "./pages/CollectionDetailPage";
-import { CollectionsPage } from "./pages/CollectionsPage";
-import { ExamDetailPage } from "./pages/ExamDetailPage";
-import { ExamsPage } from "./pages/ExamsPage";
-import { ExportsPage } from "./pages/ExportsPage";
-import { HomePage } from "./pages/HomePage";
-import { ImportStagingPage } from "./pages/ImportStagingPage";
-import { LatexStudioPage } from "./pages/LatexStudioPage";
-import { QuestionEditorPage } from "./pages/QuestionEditorPage";
-import { QuestionsPage } from "./pages/QuestionsPage";
-import { TaxonomyPage } from "./pages/TaxonomyPage";
-import { TemplatesPage } from "./pages/TemplatesPage";
-import { UnifiedImportPage } from "./pages/UnifiedImportPage";
-import { UserGuidePage } from "./pages/UserGuidePage";
+
+const AiSettingsPage = lazy(() =>
+  import("./pages/AiSettingsPage").then((m) => ({ default: m.AiSettingsPage })),
+);
+const BlueprintsPage = lazy(() =>
+  import("./pages/BlueprintsPage").then((m) => ({ default: m.BlueprintsPage })),
+);
+const BrandingPage = lazy(() =>
+  import("./pages/BrandingPage").then((m) => ({ default: m.BrandingPage })),
+);
+const CollectionDetailPage = lazy(() =>
+  import("./pages/CollectionDetailPage").then((m) => ({ default: m.CollectionDetailPage })),
+);
+const CollectionsPage = lazy(() =>
+  import("./pages/CollectionsPage").then((m) => ({ default: m.CollectionsPage })),
+);
+const ExamDetailPage = lazy(() =>
+  import("./pages/ExamDetailPage").then((m) => ({ default: m.ExamDetailPage })),
+);
+const ExamsPage = lazy(() => import("./pages/ExamsPage").then((m) => ({ default: m.ExamsPage })));
+const ExportsPage = lazy(() =>
+  import("./pages/ExportsPage").then((m) => ({ default: m.ExportsPage })),
+);
+const HomePage = lazy(() => import("./pages/HomePage").then((m) => ({ default: m.HomePage })));
+const ImportStagingPage = lazy(() =>
+  import("./pages/ImportStagingPage").then((m) => ({ default: m.ImportStagingPage })),
+);
+const LatexStudioPage = lazy(() =>
+  import("./pages/LatexStudioPage").then((m) => ({ default: m.LatexStudioPage })),
+);
+const QuestionEditorPage = lazy(() =>
+  import("./pages/QuestionEditorPage").then((m) => ({ default: m.QuestionEditorPage })),
+);
+const QuestionsPage = lazy(() =>
+  import("./pages/QuestionsPage").then((m) => ({ default: m.QuestionsPage })),
+);
+const TaxonomyPage = lazy(() =>
+  import("./pages/TaxonomyPage").then((m) => ({ default: m.TaxonomyPage })),
+);
+const TemplatesPage = lazy(() =>
+  import("./pages/TemplatesPage").then((m) => ({ default: m.TemplatesPage })),
+);
+const UnifiedImportPage = lazy(() =>
+  import("./pages/UnifiedImportPage").then((m) => ({ default: m.UnifiedImportPage })),
+);
+const UserGuidePage = lazy(() =>
+  import("./pages/UserGuidePage").then((m) => ({ default: m.UserGuidePage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -365,16 +365,16 @@ export function ExportModal({
                   <span>{progress.stage_message}</span>
                 </div>
                 <span className="font-mono font-semibold text-slate-600">
-                  {progress.progress_pct}%
+                  {isCompleted ? 100 : progress.progress_pct}%
                 </span>
               </div>
 
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
-                  className={`h-full transition-all ${
+                  className={`h-full transition-all duration-200 ${
                     isFailed ? "bg-red-500" : isCompleted ? "bg-emerald-500" : "bg-blue-600"
                   }`}
-                  style={{ width: `${progress.progress_pct}%` }}
+                  style={{ width: `${isCompleted ? 100 : progress.progress_pct}%` }}
                 />
               </div>
 

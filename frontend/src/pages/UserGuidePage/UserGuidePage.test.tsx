@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
+import { GUIDE_TABS, WORKFLOW_OVERVIEW } from "./guideData";
 import { UserGuidePage } from "./UserGuidePage";
 
 describe("UserGuidePage", () => {
@@ -41,5 +42,11 @@ describe("UserGuidePage", () => {
     fireEvent.click(faqButton);
     expect(faqButton).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/Bạn không cần học thuộc lệnh/)).toBeInTheDocument();
+  });
+
+  it("links workflow and DOCX guide directly to /import rather than legacy /imports", () => {
+    expect(WORKFLOW_OVERVIEW[0]?.to).toBe("/import");
+    const docxTab = GUIDE_TABS.find((t) => t.id === "docx");
+    expect(docxTab?.targetRoute).toBe("/import");
   });
 });

@@ -32,7 +32,7 @@ export function BulkActionBar({
   if (selectedCount <= 0) return null;
 
   return (
-    <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/95 px-4 py-2.5 shadow-sm backdrop-blur-xs">
+    <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/95 px-4 py-2.5 shadow-sm backdrop-blur-xs">
       <div className="flex items-center gap-2">
         <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
           Đã chọn {selectedCount} câu hỏi
